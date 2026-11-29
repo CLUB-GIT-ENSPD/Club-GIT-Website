@@ -109,20 +109,24 @@ export const Footer: React.FC = () => {
                 </button>
               </li>
               <li>
-                <button
-                  onClick={() => openServiceModal('Accompagnement Académique & Soutenances')}
-                  className="hover:text-[#261c72] text-left transition-colors cursor-pointer"
+                <a
+                  href="https://soutenance-silk.vercel.app/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#261c72] transition-colors"
                 >
                   Coaching & Soutenances d'Ingénieur
-                </button>
+                </a>
               </li>
               <li>
-                <button
-                  onClick={() => openServiceModal('Ateliers Pratiques & Bootcamps Accélérés')}
-                  className="hover:text-[#261c72] text-left transition-colors cursor-pointer"
+                <a
+                  href="https://app.clubgitenspd.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-[#261c72] transition-colors"
                 >
                   Bootcamps du Samedi Matin
-                </button>
+                </a>
               </li>
               <li>
                 <button

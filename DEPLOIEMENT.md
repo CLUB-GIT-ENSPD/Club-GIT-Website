@@ -1,9 +1,10 @@
 # Déploiement : Vercel + Postgres
 
-Le site est statique (Vite), l'API des candidatures tourne en **fonctions serverless**
-Vercel (`api/audition-submissions/…`) et les candidatures sont stockées dans **Postgres**
-(Neon via le Marketplace Vercel). L'analyse en ligne de `/resultats` lit donc les
-mêmes données depuis n'importe quel poste.
+Le site est statique (Vite), les API des candidatures et des demandes de maintenance
+tournent en **fonctions serverless** Vercel (`api/audition-submissions/…` et
+`api/maintenance-requests/…`) et les données sont stockées dans **Postgres** (Neon via
+le Marketplace Vercel). L'analyse en ligne de `/resultats` lit donc les mêmes
+candidatures depuis n'importe quel poste.
 
 ## 1. Créer la base
 
@@ -36,13 +37,16 @@ explicite : aucun stockage éphémère silencieux.
 - `git push` sur la branche connectée, ou `vercel --prod`.
 - Build : `npm run build` (Vite), sortie `dist/`.
 - API : une fonction par route sous `api/audition-submissions/` (`index.ts`,
-  `[id].ts`, `admin/check.ts`), toutes branchées sur l'application Express
-  `server/api.ts`.
+  `[id].ts`, `admin/check.ts`) et `api/maintenance-requests/index.ts`, toutes branchées
+  sur l'application Express `server/api.ts`.
 - `vercel.json` réécrit le reste vers `/index.html` (SPA) sans intercepter `/api`.
 
-Au premier appel, l'API crée la table `audition_submissions` (voir
-`server/postgresStore.ts`). Le schéma de référence est dans `server/schema.sql`
-si vous préférez le créer manuellement.
+Au premier appel, les API créent automatiquement les tables `audition_submissions`
+et `maintenance_requests` (voir `server/postgresStore.ts` et
+`server/maintenanceStore.ts`). Le schéma de référence est dans `server/schema.sql`
+si vous préférez le créer manuellement. Le formulaire de maintenance confirme
+l'envoi uniquement après l'insertion dans Postgres ; si la base n'est pas configurée
+ou que l'insertion échoue, il affiche une erreur et ne génère pas de faux ticket.
 
 ## 4. Vérifier
 
@@ -54,6 +58,15 @@ curl -H "x-admin-code: VOTRE_CODE" https://votre-projet.vercel.app/api/audition-
 Puis ouvrir `/resultats`, saisir le code admin, et vérifier les onglets
 **Candidatures** et **Analyse en ligne** depuis deux machines différentes.
 
+Après avoir soumis une demande de maintenance, vérifier son ticket dans la table :
+
+```sql
+select ticket_number, submitted_at
+from maintenance_requests
+order by submitted_at desc
+limit 10;
+```
+
 ## 5. Développement local
 
 ```bash
@@ -64,6 +77,8 @@ npm run dev
 - Avec `DATABASE_URL` : mêmes données que la production (attention aux tests).
 - Sans `DATABASE_URL` : repli sur `data/audition-submissions.json` (local,
   ignoré par Git), pratique pour développer hors ligne.
+- Le formulaire de maintenance exige une base Postgres configurée ; sans elle,
+  l'API renvoie une erreur et le formulaire ne confirme pas l'enregistrement.
 - `npm run build` puis `npm start` sert le site et l'API sur un seul port
   (hôte classique, avec base Postgres ou fichier local).
 

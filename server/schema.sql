@@ -17,3 +17,23 @@ create table if not exists audition_submissions (
 
 create index if not exists audition_submissions_submitted_at_idx
   on audition_submissions (submitted_at desc);
+
+-- Demandes de maintenance PC (Postgres / Vercel Postgres / Neon).
+-- La table est aussi créée automatiquement par l'API au premier envoi
+-- (voir server/maintenanceStore.ts).
+create table if not exists maintenance_requests (
+  id uuid primary key,
+  ticket_number bigint generated always as identity unique,
+  submitted_at timestamptz not null,
+  full_name text not null,
+  email text not null,
+  phone text not null,
+  academic_level text not null,
+  service_type text not null,
+  device_or_topic text not null default '',
+  urgency text not null check (urgency in ('normale', 'urgente')),
+  details text not null
+);
+
+create index if not exists maintenance_requests_submitted_at_idx
+  on maintenance_requests (submitted_at desc);

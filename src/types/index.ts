@@ -84,6 +84,12 @@ export interface ServiceRequestForm {
   details: string;
 }
 
+export interface MaintenanceRequest extends ServiceRequestForm {
+  id: string;
+  ticketNumber: string;
+  submittedAt: string;
+}
+
 export interface JoinFormData {
   fullName: string;
   matricule?: string;

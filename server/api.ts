@@ -10,6 +10,9 @@ import type {
   AuditionSubmissionInput,
   AuditionTrack,
 } from '../src/types/audition.ts';
+import type { ServiceRequestForm } from '../src/types/index.ts';
+import { isDatabaseConfigured } from './db.js';
+import { addMaintenanceRequest } from './maintenanceStore.js';
 import { addSubmission, findSubmission, getSubmissionStorage, listSubmissions } from './submissionsStore.js';
 
 const ADMIN_CODE = (
@@ -87,6 +90,36 @@ function parseSubmissionInput(body: unknown): AuditionSubmissionInput | null {
   };
 }
 
+function parseMaintenanceRequest(body: unknown): ServiceRequestForm | null {
+  if (!body || typeof body !== 'object') return null;
+  const record = body as Record<string, unknown>;
+
+  const fullName = cleanString(record.fullName, 120);
+  const email = cleanString(record.email, 180);
+  const phone = cleanString(record.phone, 40);
+  const academicLevel = cleanString(record.academicLevel, 120);
+  const serviceType = cleanString(record.serviceType, 120);
+  const deviceOrTopic = cleanString(record.deviceOrTopic, 180);
+  const details = cleanString(record.details, 2000);
+  const urgency = record.urgency;
+
+  if (!fullName || !email.includes('@') || !phone || !academicLevel || !serviceType || !details) {
+    return null;
+  }
+  if (urgency !== 'normale' && urgency !== 'urgente') return null;
+
+  return {
+    fullName,
+    email,
+    phone,
+    academicLevel,
+    serviceType,
+    deviceOrTopic,
+    urgency,
+    details,
+  };
+}
+
 function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   if (!ADMIN_CODE) {
     res.status(503).json({ ok: false, error: 'ADMIN_CODE_NOT_CONFIGURED' });
@@ -125,6 +158,27 @@ export function createAuditionApi(): Express {
       res.status(201).json({ ok: true, submission });
     } catch (error) {
       console.error('[audition-api] Impossible d’enregistrer la candidature :', error);
+      res.status(500).json({ ok: false, error: 'STORAGE_ERROR' });
+    }
+  });
+
+  app.post('/maintenance-requests', async (req, res) => {
+    const input = parseMaintenanceRequest(req.body);
+    if (!input) {
+      res.status(400).json({ ok: false, error: 'INVALID_MAINTENANCE_REQUEST' });
+      return;
+    }
+
+    if (!isDatabaseConfigured()) {
+      res.status(503).json({ ok: false, error: 'DATABASE_NOT_CONFIGURED' });
+      return;
+    }
+
+    try {
+      const request = await addMaintenanceRequest(input);
+      res.status(201).json({ ok: true, request });
+    } catch (error) {
+      console.error('[maintenance-api] Impossible d’enregistrer la demande :', error);
       res.status(500).json({ ok: false, error: 'STORAGE_ERROR' });
     }
   });

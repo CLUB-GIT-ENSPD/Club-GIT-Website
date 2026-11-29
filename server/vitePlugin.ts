@@ -11,7 +11,7 @@ function mountApi(middlewares: Connect.Server): void {
   middlewares.use('/api', createAuditionApi() as unknown as Connect.NextHandleFunction);
 }
 
-/** Monte l'API des candidatures dans le serveur de développement et de preview Vite. */
+/** Monte les API de candidatures et de maintenance dans Vite. */
 export function auditionApiPlugin(): Plugin {
   return {
     name: 'club-git-audition-api',

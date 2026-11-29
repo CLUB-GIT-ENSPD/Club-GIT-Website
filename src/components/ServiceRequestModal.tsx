@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { ServiceRequestForm } from '../types';
-import { X, CheckCircle, AlertCircle, Wrench } from 'lucide-react';
+import type { ServiceRequestForm } from '../types';
+import { X, CheckCircle, AlertCircle, Wrench, Loader2 } from 'lucide-react';
+import { saveMaintenanceRequest } from '../utils/maintenanceStorage';
 
 interface ServiceRequestModalProps {
   isOpen: boolean;
@@ -26,6 +27,8 @@ export const ServiceRequestModal: React.FC<ServiceRequestModalProps> = ({
 
   const [submittedTicket, setSubmittedTicket] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     if (defaultService) {
@@ -61,13 +64,24 @@ export const ServiceRequestModal: React.FC<ServiceRequestModalProps> = ({
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!validate()) return;
 
-    // Generate random maintenance ticket code
-    const ticketNum = 'MAINT-' + Math.floor(1000 + Math.random() * 9000);
-    setSubmittedTicket(ticketNum);
+    setIsSubmitting(true);
+    setSubmissionError(null);
+    try {
+      const request = await saveMaintenanceRequest(formData);
+      setSubmittedTicket(request.ticketNumber);
+    } catch (error) {
+      setSubmissionError(
+        error instanceof Error
+          ? error.message
+          : "Une erreur inattendue empêche l'enregistrement de votre demande."
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleReset = () => {
@@ -83,6 +97,7 @@ export const ServiceRequestModal: React.FC<ServiceRequestModalProps> = ({
       details: ''
     });
     setErrors({});
+    setSubmissionError(null);
     onClose();
   };
 
@@ -161,6 +176,16 @@ export const ServiceRequestModal: React.FC<ServiceRequestModalProps> = ({
         ) : (
           /* Maintenance Submission Form */
           <form onSubmit={handleSubmit} className="mt-6 space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+            {submissionError && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{submissionError}</span>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1.5">
@@ -316,9 +341,17 @@ export const ServiceRequestModal: React.FC<ServiceRequestModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="w-full sm:w-auto px-5 py-2 rounded-xl text-xs font-semibold text-white bg-[#ff7f00] hover:bg-[#e67200] shadow-sm shadow-[#ff7f00]/30 transition-colors cursor-pointer"
+                  disabled={isSubmitting}
+                  className="w-full sm:w-auto px-5 py-2 rounded-xl text-xs font-semibold text-white bg-[#ff7f00] hover:bg-[#e67200] shadow-sm shadow-[#ff7f00]/30 transition-colors cursor-pointer disabled:cursor-wait disabled:opacity-70"
                 >
-                  Soumettre la Demande de Maintenance
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin" />
+                      Enregistrement...
+                    </>
+                  ) : (
+                    'Soumettre la Demande de Maintenance'
+                  )}
                 </button>
               </div>
             </div>
