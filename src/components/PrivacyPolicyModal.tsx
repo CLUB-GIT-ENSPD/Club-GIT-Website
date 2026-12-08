@@ -79,7 +79,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
             </p>
             <ul className="space-y-1.5 pl-6 list-disc text-slate-700">
               <li>
-                <strong>Candidature au Club & Challenge d'Audition :</strong> Nom, prénom, matricule ENSPD, adresse email académique ou personnelle, niveau d'études, filière souhaitée (GLO ou GRT) et numéro WhatsApp. Ces données permettent d'organiser les épreuves en présentiel, d'affecter les candidats aux jurys et d'envoyer les convocations horaires.
+                <strong>Candidature au Club & Challenge d'Audition :</strong> Les réponses saisies dans le formulaire, notamment le nom, l'adresse email, le niveau d'études, la filière souhaitée et le numéro WhatsApp. Un brouillon temporaire est sauvegardé sur le serveur pour restaurer ou soumettre le formulaire après un rechargement ; il expire après 24 heures et est supprimé lors du nettoyage programmé ou au prochain accès à l'API. Les candidatures envoyées sont conservées séparément pour leur traitement.
               </li>
               <li>
                 <strong>Demande de Maintenance PC :</strong> Nom, contact, marque et modèle de l'appareil, description de la panne. Ces données permettent au prestataire technique d'établir le diagnostic et de communiquer le devis des réparations.
@@ -116,7 +116,7 @@ export const PrivacyPolicyModal: React.FC<PrivacyPolicyModalProps> = ({ isOpen, 
               <span>Conservation & Sécurité</span>
             </h3>
             <p>
-              Les fiches de candidature sont conservées pour la durée de l'année académique 2025-2026 afin d'assurer le suivi des promotions et l'attribution des certificats de participation. Les données relatives aux demandes de maintenance sont archivées pour une durée maximale de 6 mois après clôture du ticket.
+              Les brouillons de candidature expirent après 24 heures et sont supprimés lors du nettoyage programmé ou au prochain accès à l'API. Les fiches de candidature envoyées sont conservées pour la durée de l'année académique afin d'assurer le suivi des promotions et l'attribution des certificats de participation. Les données relatives aux demandes de maintenance sont archivées pour une durée maximale de 6 mois après clôture du ticket.
             </p>
           </div>
 

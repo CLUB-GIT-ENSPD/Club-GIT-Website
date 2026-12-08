@@ -137,8 +137,8 @@ export const ResultsPage: React.FC = () => {
         submission.fullName,
         submission.email,
         submission.whatsapp,
-        AUDITION_LEVEL_LABELS[submission.level] ?? '',
-        AUDITION_TRACK_LABELS[submission.track] ?? '',
+        submission.level ? AUDITION_LEVEL_LABELS[submission.level] : '',
+        submission.track ? AUDITION_TRACK_LABELS[submission.track] : '',
       ].some((value) => value.toLowerCase().includes(query))
     );
   }, [search, scopedSubmissions]);
@@ -489,7 +489,7 @@ export const ResultsPage: React.FC = () => {
                                 </span>
                                 <div className="min-w-0">
                                   <p className="truncate font-semibold text-slate-900">
-                                    {submission.fullName}
+                                    {submission.fullName || 'Nom non renseigné'}
                                   </p>
                                   <p className="truncate text-[11px] text-slate-500 md:hidden">
                                     {submission.email}
@@ -506,10 +506,14 @@ export const ResultsPage: React.FC = () => {
                             <td className="px-4 py-3.5">
                               <div className="flex flex-wrap gap-1.5">
                                 <span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-[#261c72]">
-                                  {AUDITION_LEVEL_LABELS[submission.level] ?? `Niveau ${submission.level}`}
+                                  {submission.level
+                                    ? AUDITION_LEVEL_LABELS[submission.level]
+                                    : 'Niveau non renseigné'}
                                 </span>
                                 <span className="inline-flex rounded-full border border-orange-200 bg-orange-50 px-2 py-0.5 text-[10px] font-bold text-orange-700">
-                                  {AUDITION_TRACK_LABELS[submission.track] ?? submission.track}
+                                  {submission.track
+                                    ? AUDITION_TRACK_LABELS[submission.track]
+                                    : 'Filière non renseignée'}
                                 </span>
                               </div>
                             </td>

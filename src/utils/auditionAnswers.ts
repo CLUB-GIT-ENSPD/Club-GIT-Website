@@ -35,12 +35,13 @@ export const isValidUrl = (value: string): boolean => {
 
 export function validateAuditionQuestion(
   question: AuditionQuestion,
-  value: string
+  value: string,
+  required = false
 ): string | null {
   const trimmed = value.trim();
 
   if (!trimmed) {
-    return question.required ? 'Cette question est obligatoire.' : null;
+    return required ? 'Cette question est obligatoire.' : null;
   }
 
   if (question.type === 'email' && !EMAIL_PATTERN.test(trimmed)) {

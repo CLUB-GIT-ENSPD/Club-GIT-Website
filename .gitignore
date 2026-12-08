@@ -10,3 +10,5 @@ preview.*.log
 # Candidatures locales (données personnelles, jamais versionnées)
 data/audition-submissions.json
 data/audition-submissions.json.tmp
+data/audition-drafts.json
+data/audition-drafts.json.tmp

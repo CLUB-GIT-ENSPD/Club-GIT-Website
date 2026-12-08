@@ -9,6 +9,12 @@
       "maxDuration": 15
     }
   },
+  "crons": [
+    {
+      "path": "/api/audition-submissions/draft/cleanup",
+      "schedule": "0 0 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!api/).*)",

@@ -5,18 +5,37 @@
 create table if not exists audition_submissions (
   id uuid primary key,
   submitted_at timestamptz not null,
-  full_name text not null,
-  email text not null,
+  full_name text not null default '',
+  email text not null default '',
   whatsapp text not null default '',
   github_url text not null default '',
-  level smallint not null check (level between 1 and 4),
-  track text not null check (track in ('informatique', 'telecoms')),
+  level smallint check (level between 1 and 4),
+  track text check (track in ('informatique', 'telecoms')),
   tally_submitted boolean not null default false,
   answers jsonb not null default '[]'::jsonb
 );
 
 create index if not exists audition_submissions_submitted_at_idx
   on audition_submissions (submitted_at desc);
+
+alter table audition_submissions alter column full_name set default '';
+alter table audition_submissions alter column email set default '';
+alter table audition_submissions alter column level drop not null;
+alter table audition_submissions alter column track drop not null;
+
+-- Brouillons contenant les réponses en cours pendant au maximum 24 heures.
+create table if not exists audition_drafts (
+  id uuid primary key,
+  step smallint not null check (step between 0 and 2),
+  answers jsonb not null default '{}'::jsonb,
+  submission jsonb not null,
+  step_started_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  submission_id uuid references audition_submissions (id)
+);
+
+create index if not exists audition_drafts_updated_at_idx
+  on audition_drafts (updated_at);
 
 -- Demandes de maintenance PC (Postgres / Vercel Postgres / Neon).
 -- La table est aussi créée automatiquement par l'API au premier envoi

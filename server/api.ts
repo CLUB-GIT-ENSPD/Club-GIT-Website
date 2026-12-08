@@ -4,20 +4,46 @@ import express, {
   type Request,
   type Response,
 } from 'express';
+import { randomUUID } from 'node:crypto';
 import type {
+  AuditionDraftInput,
+  AuditionFormStep,
   AuditionLevel,
   AuditionSubmissionAnswer,
   AuditionSubmissionInput,
   AuditionTrack,
 } from '../src/types/audition.ts';
 import type { ServiceRequestForm } from '../src/types/index.ts';
+import { normalizePhone } from '../src/utils/auditionAnswers.js';
 import { isDatabaseConfigured } from './db.js';
+import {
+  AUDITION_DRAFT_TTL_SECONDS,
+  deleteExpiredDrafts,
+  deleteDraft,
+  getDraftRemainingSeconds,
+  getOrCreateDraft,
+  saveDraft,
+  submitDraft,
+} from './auditionDraftStore.js';
 import { addMaintenanceRequest } from './maintenanceStore.js';
-import { addSubmission, findSubmission, getSubmissionStorage, listSubmissions } from './submissionsStore.js';
+import {
+  DuplicateAuditionSubmissionError,
+  IncompleteAuditionProfileError,
+  isAuditionProfileComplete,
+} from './auditionSubmissionRules.js';
+import {
+  addSubmission,
+  findSubmission,
+  getSubmissionStorage,
+  listSubmissions,
+} from './submissionsStore.js';
 
 const ADMIN_CODE = (
   process.env.ADMIN_CODE || (process.env.VERCEL ? '' : 'club-git-admin')
 ).trim();
+const DRAFT_COOKIE_NAME = 'club_git_audition_draft';
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function cleanString(value: unknown, maxLength: number): string {
   return typeof value === 'string' ? value.trim().slice(0, maxLength) : '';
@@ -50,20 +76,35 @@ function parseAnswer(value: unknown): AuditionSubmissionAnswer | null {
   };
 }
 
-function parseSubmissionInput(body: unknown): AuditionSubmissionInput | null {
+function parseSubmissionInput(
+  body: unknown,
+  requireProfile = true
+): AuditionSubmissionInput | null {
   if (!body || typeof body !== 'object') return null;
   const record = body as Record<string, unknown>;
 
   const fullName = cleanString(record.fullName, 120);
   const email = cleanString(record.email, 180);
-  const whatsapp = cleanString(record.whatsapp, 40);
+  const whatsapp = normalizePhone(cleanString(record.whatsapp, 40));
   const githubUrl = cleanString(record.githubUrl, 500);
-  const level = Number(record.level);
-  const track = record.track;
+  const rawLevel = record.level;
+  const level =
+    rawLevel === null || rawLevel === undefined || rawLevel === ''
+      ? null
+      : Number(rawLevel);
+  const rawTrack = record.track;
+  const track =
+    rawTrack === 'informatique' || rawTrack === 'telecoms' ? rawTrack : null;
 
-  if (!fullName || !email) return null;
-  if (![1, 2, 3, 4].includes(level)) return null;
-  if (track !== 'informatique' && track !== 'telecoms') return null;
+  if (level !== null && ![1, 2, 3, 4].includes(level)) return null;
+  if (
+    rawTrack !== null &&
+    rawTrack !== undefined &&
+    rawTrack !== '' &&
+    track === null
+  ) {
+    return null;
+  }
 
   const rawAnswers = Array.isArray(record.answers) ? record.answers.slice(0, 40) : [];
   const answers: AuditionSubmissionAnswer[] = [];
@@ -76,17 +117,71 @@ function parseSubmissionInput(body: unknown): AuditionSubmissionInput | null {
     answers.push(answer);
   }
 
-  if (answers.length === 0) return null;
-
-  return {
+  const submission: AuditionSubmissionInput = {
     fullName,
     email,
     whatsapp,
     githubUrl,
-    level: level as AuditionLevel,
-    track: track as AuditionTrack,
+    level: level as AuditionLevel | null,
+    track: track as AuditionTrack | null,
     tallySubmitted: record.tallySubmitted === true,
     answers,
+  };
+  if (requireProfile && !isAuditionProfileComplete(submission)) return null;
+  return submission;
+}
+
+function parseDraftInput(body: unknown): AuditionDraftInput | null {
+  if (!body || typeof body !== 'object') return null;
+  const record = body as Record<string, unknown>;
+  const step = record.step;
+  if (step !== 0 && step !== 1 && step !== 2) return null;
+
+  const rawAnswers = record.answers;
+  if (!rawAnswers || typeof rawAnswers !== 'object' || Array.isArray(rawAnswers)) {
+    return null;
+  }
+  const answerEntries = Object.entries(rawAnswers as Record<string, unknown>).slice(0, 40);
+  const answers: Record<string, string> = {};
+  for (const [questionId, value] of answerEntries) {
+    if (typeof value !== 'string') continue;
+    const safeQuestionId = cleanString(questionId, 120);
+    if (safeQuestionId) answers[safeQuestionId] = value.slice(0, 1000);
+  }
+
+  const submission = parseSubmissionInput(record.submission, step > 0);
+  if (!submission) return null;
+
+  return {
+    step: step as AuditionFormStep,
+    answers,
+    submission,
+  };
+}
+
+function readDraftCookie(req: Request): string | null {
+  const cookies = req.get('cookie') ?? '';
+  const cookie = cookies
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith(`${DRAFT_COOKIE_NAME}=`));
+  const id = cookie?.slice(DRAFT_COOKIE_NAME.length + 1);
+  return id && UUID_PATTERN.test(id) ? id : null;
+}
+
+function setDraftCookie(res: Response, id: string): void {
+  const secure = process.env.VERCEL ? '; Secure' : '';
+  res.setHeader(
+    'Set-Cookie',
+    `${DRAFT_COOKIE_NAME}=${id}; HttpOnly; SameSite=Lax; Path=/api/audition-submissions; Max-Age=${AUDITION_DRAFT_TTL_SECONDS}${secure}`
+  );
+}
+
+function draftResponse(draft: Awaited<ReturnType<typeof getOrCreateDraft>>) {
+  return {
+    step: draft.step,
+    answers: draft.answers,
+    remainingSeconds: getDraftRemainingSeconds(draft),
   };
 }
 
@@ -146,6 +241,94 @@ export function createAuditionApi(): Express {
 
   app.use(express.json({ limit: '128kb' }));
 
+  app.get('/audition-submissions/draft/cleanup', async (req, res) => {
+    const cronSecret = process.env.CRON_SECRET;
+    if (!cronSecret || req.get('authorization') !== `Bearer ${cronSecret}`) {
+      res.status(401).json({ ok: false, error: 'UNAUTHORIZED' });
+      return;
+    }
+
+    try {
+      await deleteExpiredDrafts();
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('[audition-api] Impossible de supprimer les brouillons expirés :', error);
+      res.status(500).json({ ok: false, error: 'DRAFT_CLEANUP_ERROR' });
+    }
+  });
+
+  app.get('/audition-submissions/draft', async (req, res) => {
+    const id = readDraftCookie(req) ?? randomUUID();
+    setDraftCookie(res, id);
+
+    try {
+      const draft = await getOrCreateDraft(id);
+      if (draft.submissionId) {
+        const submission = await findSubmission(draft.submissionId);
+        if (!submission) throw new Error('DRAFT_SUBMISSION_NOT_FOUND');
+        res.json({ ok: true, draft: null, submission });
+        return;
+      }
+
+      if (draft.step > 0) {
+        const submission = await submitDraft(id);
+        if (!submission) throw new Error('DRAFT_SUBMISSION_NOT_FOUND');
+        res.json({ ok: true, draft: null, submission });
+        return;
+      }
+
+      res.json({ ok: true, draft: draftResponse(draft), submission: null });
+    } catch (error) {
+      if (error instanceof DuplicateAuditionSubmissionError) {
+        res.status(409).json({ ok: false, error: 'DUPLICATE_SUBMISSION' });
+        return;
+      }
+      console.error('[audition-api] Impossible de charger le brouillon :', error);
+      res.status(500).json({ ok: false, error: 'DRAFT_STORAGE_ERROR' });
+    }
+  });
+
+  app.post('/audition-submissions/draft', async (req, res) => {
+    const input = parseDraftInput(req.body);
+    if (!input) {
+      res.status(400).json({ ok: false, error: 'INVALID_DRAFT' });
+      return;
+    }
+
+    const id = readDraftCookie(req) ?? randomUUID();
+    setDraftCookie(res, id);
+    try {
+      const draft = await saveDraft(id, input);
+      res.json({ ok: true, draft: draftResponse(draft) });
+    } catch (error) {
+      if (error instanceof Error && error.message === 'DRAFT_ALREADY_SUBMITTED') {
+        res.status(409).json({ ok: false, error: 'DRAFT_ALREADY_SUBMITTED' });
+        return;
+      }
+      if (error instanceof IncompleteAuditionProfileError) {
+        res.status(400).json({ ok: false, error: 'INVALID_SUBMISSION' });
+        return;
+      }
+      console.error('[audition-api] Impossible d’enregistrer le brouillon :', error);
+      res.status(500).json({ ok: false, error: 'DRAFT_STORAGE_ERROR' });
+    }
+  });
+
+  app.post('/audition-submissions/draft/reset', async (req, res) => {
+    const previousId = readDraftCookie(req);
+    const id = randomUUID();
+    setDraftCookie(res, id);
+
+    try {
+      if (previousId) await deleteDraft(previousId);
+      const draft = await getOrCreateDraft(id);
+      res.json({ ok: true, draft: draftResponse(draft) });
+    } catch (error) {
+      console.error('[audition-api] Impossible de réinitialiser le brouillon :', error);
+      res.status(500).json({ ok: false, error: 'DRAFT_STORAGE_ERROR' });
+    }
+  });
+
   app.post('/audition-submissions', async (req, res) => {
     const input = parseSubmissionInput(req.body);
     if (!input) {
@@ -154,9 +337,21 @@ export function createAuditionApi(): Express {
     }
 
     try {
-      const submission = await addSubmission(input);
+      const draftId = readDraftCookie(req);
+      const submission = draftId
+        ? await submitDraft(draftId, input)
+        : await addSubmission(input);
+      if (!submission) throw new Error('SUBMISSION_NOT_CREATED');
       res.status(201).json({ ok: true, submission });
     } catch (error) {
+      if (error instanceof DuplicateAuditionSubmissionError) {
+        res.status(409).json({ ok: false, error: 'DUPLICATE_SUBMISSION' });
+        return;
+      }
+      if (error instanceof IncompleteAuditionProfileError) {
+        res.status(400).json({ ok: false, error: 'INVALID_SUBMISSION' });
+        return;
+      }
       console.error('[audition-api] Impossible d’enregistrer la candidature :', error);
       res.status(500).json({ ok: false, error: 'STORAGE_ERROR' });
     }

@@ -1348,12 +1348,12 @@ export function getAuditionLevelQuestions(
 }
 
 export function getAuditionQuestions(
-  level: AuditionLevel,
-  track: AuditionTrack
+  level: AuditionLevel | null,
+  track: AuditionTrack | null
 ): AuditionQuestion[] {
   return [
     ...AUDITION_GENERAL_QUESTIONS,
-    ...getAuditionLevelQuestions(level, track),
+    ...(level && track ? getAuditionLevelQuestions(level, track) : []),
     ...AUDITION_FINAL_QUESTIONS,
   ];
 }

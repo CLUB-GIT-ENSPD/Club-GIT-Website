@@ -351,10 +351,10 @@ export function buildSubmissionsCsv(submissions: AuditionSubmission[]): string {
       submission.email,
       submission.whatsapp,
       submission.githubUrl,
-      String(submission.level),
-      AUDITION_LEVEL_LABELS[submission.level] ?? `Niveau ${submission.level}`,
+      submission.level ? String(submission.level) : '',
+      submission.level ? AUDITION_LEVEL_LABELS[submission.level] : '',
       submission.track,
-      AUDITION_TRACK_LABELS[submission.track] ?? submission.track,
+      submission.track ? AUDITION_TRACK_LABELS[submission.track] : '',
       ...entries.map((entry) => answers.get(entry.question.id) ?? ''),
     ];
   });

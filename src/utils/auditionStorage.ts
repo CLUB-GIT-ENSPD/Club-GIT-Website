@@ -1,6 +1,32 @@
-import type { AuditionSubmission, AuditionSubmissionInput } from '../types/audition';
+import type {
+  AuditionAnswers,
+  AuditionDraftInput,
+  AuditionFormStep,
+  AuditionSubmission,
+  AuditionSubmissionInput,
+} from '../types/audition';
 
 const API_URL = '/api/audition-submissions';
+const DRAFT_API_URL = `${API_URL}/draft`;
+
+export interface AuditionDraftSnapshot {
+  step: AuditionFormStep;
+  answers: AuditionAnswers;
+  remainingSeconds: number;
+}
+
+export class DuplicateAuditionSubmissionError extends Error {
+  constructor() {
+    super(
+      'Une candidature existe déjà avec ce nom, cette adresse email ou ce numéro WhatsApp.'
+    );
+    this.name = 'DuplicateAuditionSubmissionError';
+  }
+}
+
+export type AuditionDraftLoadResult =
+  | { draft: AuditionDraftSnapshot; submission: null }
+  | { draft: null; submission: AuditionSubmission };
 
 export type AdminSubmissionsResult =
   | { ok: true; submissions: AuditionSubmission[] }
@@ -27,6 +53,86 @@ export function clearAdminCode(): void {
 
 const isJsonResponse = (response: Response): boolean =>
   (response.headers.get('content-type') ?? '').toLowerCase().includes('application/json');
+
+async function readJsonPayload<T>(response: Response): Promise<T | null> {
+  if (!isJsonResponse(response)) return null;
+  try {
+    return (await response.json()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadAuditionDraft(): Promise<AuditionDraftLoadResult> {
+  let response: Response;
+  try {
+    response = await fetch(DRAFT_API_URL, { headers: { Accept: 'application/json' } });
+  } catch {
+    throw new Error('Impossible de récupérer le brouillon de candidature.');
+  }
+
+  const payload = await readJsonPayload<{
+    ok?: boolean;
+    draft?: AuditionDraftSnapshot | null;
+    submission?: AuditionSubmission | null;
+    error?: string;
+  }>(response);
+
+  if (payload?.error === 'DUPLICATE_SUBMISSION') {
+    throw new DuplicateAuditionSubmissionError();
+  }
+  if (!response.ok || !payload?.ok) {
+    throw new Error('Impossible de récupérer le brouillon de candidature.');
+  }
+  if (payload.submission) return { draft: null, submission: payload.submission };
+  if (payload.draft) return { draft: payload.draft, submission: null };
+  throw new Error('Le serveur a renvoyé un brouillon invalide.');
+}
+
+export async function saveAuditionDraft(input: AuditionDraftInput): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(DRAFT_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(input),
+    });
+  } catch {
+    throw new Error('Impossible de sauvegarder le brouillon de candidature.');
+  }
+
+  const payload = await readJsonPayload<{ ok?: boolean }>(response);
+  if (!response.ok || !payload?.ok) {
+    throw new Error('Impossible de sauvegarder le brouillon de candidature.');
+  }
+}
+
+export function sendAuditionDraftBeacon(input: AuditionDraftInput): void {
+  if (!navigator.sendBeacon) return;
+  const body = new Blob([JSON.stringify(input)], { type: 'application/json' });
+  navigator.sendBeacon(DRAFT_API_URL, body);
+}
+
+export async function resetAuditionDraft(): Promise<AuditionDraftSnapshot> {
+  let response: Response;
+  try {
+    response = await fetch(`${DRAFT_API_URL}/reset`, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+    });
+  } catch {
+    throw new Error('Impossible de démarrer une nouvelle candidature.');
+  }
+
+  const payload = await readJsonPayload<{
+    ok?: boolean;
+    draft?: AuditionDraftSnapshot;
+  }>(response);
+  if (!response.ok || !payload?.ok || !payload.draft) {
+    throw new Error('Impossible de démarrer une nouvelle candidature.');
+  }
+  return payload.draft;
+}
 
 /**
  * Enregistre la candidature côté serveur (Postgres).
@@ -58,10 +164,14 @@ export async function saveAuditionSubmission(
       })
     : null;
 
+  if (payload?.error === 'DUPLICATE_SUBMISSION') {
+    throw new DuplicateAuditionSubmissionError();
+  }
+
   if (!response.ok || !payload?.ok || !payload.submission?.id) {
     throw new Error(
       payload?.error === 'INVALID_SUBMISSION'
-        ? 'Le formulaire est incomplet : vérifie tes réponses puis réessaie.'
+        ? 'Complète tous les champs obligatoires de la première étape, puis réessaie.'
         : "Le serveur n'a pas pu enregistrer ta candidature. Réessaie dans un instant ; si le problème persiste, contacte le bureau du club."
     );
   }

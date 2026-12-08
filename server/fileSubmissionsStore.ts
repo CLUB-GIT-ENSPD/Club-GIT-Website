@@ -6,6 +6,11 @@ import type {
   AuditionSubmission,
   AuditionSubmissionInput,
 } from '../src/types/audition';
+import {
+  assertAuditionProfileComplete,
+  findDuplicateAuditionSubmission,
+  DuplicateAuditionSubmissionError,
+} from './auditionSubmissionRules.js';
 
 interface DataPaths {
   dir: string;
@@ -72,6 +77,11 @@ export function addSubmission(
 ): Promise<AuditionSubmission> {
   const task = writeQueue.then(async () => {
     const submissions = await readSubmissions();
+    assertAuditionProfileComplete(input);
+    if (findDuplicateAuditionSubmission(submissions, input)) {
+      throw new DuplicateAuditionSubmissionError();
+    }
+
     const submission: AuditionSubmission = {
       ...input,
       id: randomUUID(),

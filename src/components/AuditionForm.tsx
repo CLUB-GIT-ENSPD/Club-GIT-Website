@@ -32,16 +32,26 @@ import {
   normalizePhone,
   normalizeUrl,
 } from '../utils/auditionAnswers';
-import { saveAuditionSubmission } from '../utils/auditionStorage';
+import {
+  DuplicateAuditionSubmissionError,
+  loadAuditionDraft,
+  resetAuditionDraft,
+  saveAuditionDraft,
+  saveAuditionSubmission,
+  sendAuditionDraftBeacon,
+} from '../utils/auditionStorage';
 import type {
   AuditionAnswers,
+  AuditionDraftInput,
+  AuditionFormStep,
   AuditionLevel,
   AuditionQuestion,
   AuditionSubmissionAnswer,
+  AuditionSubmissionInput,
   AuditionTrack,
 } from '../types/audition';
 
-/** Durée du compte à rebours pour chaque étape chronométrée (hors première page). */
+/** Durée du compte à rebours de chaque étape. */
 const TIMED_STEP_DURATION_SECONDS = 90;
 
 const formatCountdown = (totalSeconds: number): string => {
@@ -55,6 +65,7 @@ interface QuestionFieldProps {
   question: AuditionQuestion;
   index: number;
   value: string;
+  required: boolean;
   error?: string;
   onChange: (value: string) => void;
 }
@@ -63,6 +74,7 @@ const QuestionField: React.FC<QuestionFieldProps> = ({
   question,
   index,
   value,
+  required,
   error,
   onChange,
 }) => {
@@ -76,15 +88,9 @@ const QuestionField: React.FC<QuestionFieldProps> = ({
       </span>
       <span className="text-sm font-semibold leading-relaxed text-slate-900">
         {question.label}
-        {question.required ? (
-          <span className="ml-1 text-[#ff7f00]" aria-hidden="true">
-            *
-          </span>
-        ) : (
-          <span className="ml-2 align-middle text-[10px] font-medium uppercase tracking-wide text-slate-400">
-            facultatif
-          </span>
-        )}
+        <span className="ml-2 align-middle text-[10px] font-medium uppercase tracking-wide text-slate-400">
+          {required ? 'obligatoire' : 'facultatif'}
+        </span>
       </span>
     </>
   );
@@ -126,7 +132,8 @@ const QuestionField: React.FC<QuestionFieldProps> = ({
                   value={option.tallyId}
                   checked={selected}
                   onChange={() => onChange(option.tallyId)}
-                  required={question.required}
+                  required={required}
+                  aria-required={required}
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? errorId : undefined}
                   className="sr-only"
@@ -154,7 +161,8 @@ const QuestionField: React.FC<QuestionFieldProps> = ({
     id: inputId,
     name: inputId,
     value,
-    required: question.required,
+    required,
+    'aria-required': required,
     'aria-invalid': Boolean(error),
     'aria-describedby': error ? errorId : undefined,
     onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -224,13 +232,24 @@ export const AuditionForm: React.FC = () => {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [duplicateSubmission, setDuplicateSubmission] = useState(false);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [draftLoading, setDraftLoading] = useState(true);
+  const [draftError, setDraftError] = useState<string | null>(null);
+  const [timerExpired, setTimerExpired] = useState(false);
+  const [advancing, setAdvancing] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [timeLeft, setTimeLeft] = useState(TIMED_STEP_DURATION_SECONDS);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const hasMountedRef = useRef(false);
+  const answersRef = useRef<AuditionAnswers>({});
+  const stepRef = useRef<AuditionFormStep>(0);
+  const draftLoadedRef = useRef(false);
+  const submittedRef = useRef(false);
+  const draftSaveTimerRef = useRef<number | null>(null);
   const submitAuditionRef = useRef<
     ((skipValidation?: boolean) => Promise<void>) | null
   >(null);
@@ -254,9 +273,8 @@ export const AuditionForm: React.FC = () => {
         ? levelQuestions
         : AUDITION_FINAL_QUESTIONS;
 
-  const requiredCount = stepQuestions.filter((question) => question.required).length;
-  const answeredRequiredCount = stepQuestions.filter(
-    (question) => question.required && (answers[question.id] ?? '').trim()
+  const answeredCount = stepQuestions.filter((question) =>
+    (answers[question.id] ?? '').trim()
   ).length;
   const progress = submitted ? 100 : ((step + 1) / 3) * 100;
   const errorCount = Object.keys(errors).length;
@@ -265,6 +283,69 @@ export const AuditionForm: React.FC = () => {
 
   const levelLabel = level ? AUDITION_LEVEL_LABELS[level] : null;
   const trackLabel = track ? AUDITION_TRACK_LABELS[track] : null;
+
+  answersRef.current = answers;
+  stepRef.current = step as AuditionFormStep;
+  submittedRef.current = submitted;
+
+  const createSubmissionInput = (
+    currentAnswers: AuditionAnswers
+  ): AuditionSubmissionInput => {
+    const currentLevel = getAuditionLevelFromAnswer(
+      currentAnswers[AUDITION_LEVEL_QUESTION_ID]
+    );
+    const currentTrack = getAuditionTrackFromAnswer(
+      currentAnswers[AUDITION_TRACK_QUESTION_ID]
+    );
+    const currentLevelQuestions =
+      currentLevel && currentTrack
+        ? getAuditionLevelQuestions(currentLevel, currentTrack)
+        : [];
+    const submissionAnswers: AuditionSubmissionAnswer[] = [];
+
+    for (const question of [
+      ...AUDITION_GENERAL_QUESTIONS,
+      ...currentLevelQuestions,
+      ...AUDITION_FINAL_QUESTIONS,
+    ]) {
+      const rawValue = (currentAnswers[question.id] ?? '').trim();
+      if (!rawValue) continue;
+
+      submissionAnswers.push({
+        questionId: question.id,
+        tallyId: question.tallyId,
+        section: getAuditionAnswerSection(question.id),
+        question: question.label,
+        value: rawValue,
+        displayValue:
+          question.type === 'choice'
+            ? getAuditionAnswerLabel(question, rawValue)
+            : rawValue,
+      });
+    }
+
+    return {
+      fullName: (currentAnswers['g-nom-et-prenom'] ?? '').trim(),
+      email: (currentAnswers['g-adresse-email'] ?? '').trim(),
+      whatsapp: normalizePhone(currentAnswers['g-numero-whatsapp'] ?? ''),
+      githubUrl: normalizeUrl(
+        currentAnswers['f-lien-github-ou-portfolio-facultatif'] ?? ''
+      ),
+      level: currentLevel,
+      track: currentTrack,
+      tallySubmitted: false,
+      answers: submissionAnswers,
+    };
+  };
+
+  const createDraftInput = (
+    currentStep: number,
+    currentAnswers: AuditionAnswers
+  ): AuditionDraftInput => ({
+    step: currentStep as AuditionFormStep,
+    answers: currentAnswers,
+    submission: createSubmissionInput(currentAnswers),
+  });
 
   const stepEyebrow =
     step === 0 ? 'Étape 1 · Profil' : step === 1 ? 'Étape 2 · Questionnaire' : 'Étape 3 · Motivation';
@@ -290,14 +371,110 @@ export const AuditionForm: React.FC = () => {
     headingRef.current?.focus({ preventScroll: true });
   }, [step, submitted]);
 
-  // Compte à rebours des étapes 2 et 3 : à 00:00, on avance automatiquement
-  // (ou on envoie la candidature sur la dernière étape). Le retour arrière est
-  // volontairement impossible.
   useEffect(() => {
-    if (submitted || step === 0) return;
+    let active = true;
+    void loadAuditionDraft()
+      .then((result) => {
+        if (!active) return;
 
-    const deadline = Date.now() + TIMED_STEP_DURATION_SECONDS * 1000;
-    setTimeLeft(TIMED_STEP_DURATION_SECONDS);
+        if (result.submission) {
+          const restoredAnswers = Object.fromEntries(
+            result.submission.answers.map((answer) => [answer.questionId, answer.value])
+          );
+          answersRef.current = restoredAnswers;
+          setAnswers(restoredAnswers);
+          setSavedId(result.submission.id);
+          setSubmitted(true);
+          setTimeLeft(0);
+          return;
+        }
+
+        answersRef.current = result.draft.answers;
+        setAnswers(result.draft.answers);
+        setStep(result.draft.step);
+        setTimeLeft(result.draft.remainingSeconds);
+      })
+      .catch((error) => {
+        if (active) {
+          if (error instanceof DuplicateAuditionSubmissionError) {
+            setDuplicateSubmission(true);
+          } else {
+            setDraftError(
+              error instanceof Error
+                ? error.message
+                : 'Le brouillon de candidature est momentanément indisponible.'
+            );
+          }
+        }
+      })
+      .finally(() => {
+        if (active) {
+          draftLoadedRef.current = true;
+          setDraftLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (
+      draftLoading ||
+      submitted ||
+      duplicateSubmission ||
+      !draftLoadedRef.current
+    ) {
+      return;
+    }
+    const snapshot = createDraftInput(step, answers);
+    draftSaveTimerRef.current = window.setTimeout(() => {
+      void saveAuditionDraft(snapshot)
+        .then(() => setDraftError(null))
+        .catch((error) => {
+          setDraftError(
+            error instanceof Error
+              ? error.message
+              : 'Le brouillon de candidature n’a pas pu être sauvegardé.'
+          );
+        });
+    }, 350);
+
+    return () => {
+      if (draftSaveTimerRef.current !== null) {
+        window.clearTimeout(draftSaveTimerRef.current);
+        draftSaveTimerRef.current = null;
+      }
+    };
+  }, [answers, step, draftLoading, submitted, duplicateSubmission]);
+
+  useEffect(() => {
+    const handlePageHide = () => {
+      if (
+        !draftLoadedRef.current ||
+        submittedRef.current ||
+        duplicateSubmission
+      ) {
+        return;
+      }
+      if (draftSaveTimerRef.current !== null) {
+        window.clearTimeout(draftSaveTimerRef.current);
+        draftSaveTimerRef.current = null;
+      }
+      sendAuditionDraftBeacon(
+        createDraftInput(stepRef.current, answersRef.current)
+      );
+    };
+    window.addEventListener('pagehide', handlePageHide);
+    return () => window.removeEventListener('pagehide', handlePageHide);
+  }, [duplicateSubmission]);
+
+  // Les étapes 2 et 3 sont chronométrées ; l'étape 1 laisse le temps de renseigner le profil.
+  useEffect(() => {
+    if (draftLoading || submitted || duplicateSubmission || step === 0) return;
+
+    const deadline = Date.now() + Math.max(0, timeLeft) * 1000;
 
     let intervalId = 0;
     const tick = () => {
@@ -307,27 +484,23 @@ export const AuditionForm: React.FC = () => {
       if (remaining > 0) return;
 
       window.clearInterval(intervalId);
-
-      if (step < 2) {
-        setShowErrorSummary(false);
-        setErrors({});
-        setTimeLeft(TIMED_STEP_DURATION_SECONDS);
-        setStep(step + 1);
-        return;
-      }
-
+      setTimerExpired(true);
       void submitAuditionRef.current?.(true);
     };
 
     intervalId = window.setInterval(tick, 1000);
 
     return () => window.clearInterval(intervalId);
-  }, [step, submitted]);
+  }, [step, submitted, draftLoading, duplicateSubmission]);
 
-  const validateQuestions = (questions: AuditionQuestion[]) => {
+  const validateQuestions = (questions: AuditionQuestion[], requireAnswers = false) => {
     const nextErrors: Record<string, string> = {};
     for (const question of questions) {
-      const message = validateAuditionQuestion(question, answers[question.id] ?? '');
+      const message = validateAuditionQuestion(
+        question,
+        answers[question.id] ?? '',
+        requireAnswers && question.required
+      );
       if (message) nextErrors[question.id] = message;
     }
     return nextErrors;
@@ -344,8 +517,8 @@ export const AuditionForm: React.FC = () => {
     });
   };
 
-  const goToNextStep = () => {
-    const nextErrors = validateQuestions(stepQuestions);
+  const goToNextStep = async () => {
+    const nextErrors = validateQuestions(stepQuestions, step === 0);
     setErrors(nextErrors);
 
     if (Object.keys(nextErrors).length > 0) {
@@ -355,11 +528,34 @@ export const AuditionForm: React.FC = () => {
     }
 
     setShowErrorSummary(false);
-    setStep((current) => Math.min(current + 1, 2));
+    const nextStep = Math.min(step + 1, 2) as AuditionFormStep;
+    if (draftSaveTimerRef.current !== null) {
+      window.clearTimeout(draftSaveTimerRef.current);
+      draftSaveTimerRef.current = null;
+    }
+    setAdvancing(true);
+    try {
+      await saveAuditionDraft(createDraftInput(nextStep, answers));
+      setDraftError(null);
+      setStep(nextStep);
+      setTimeLeft(TIMED_STEP_DURATION_SECONDS);
+      setTimerExpired(false);
+      setSubmitError(null);
+    } catch (error) {
+      setDraftError(
+        error instanceof Error
+          ? error.message
+          : 'Le brouillon n’a pas pu être sauvegardé. Réessaie.'
+      );
+    } finally {
+      setAdvancing(false);
+    }
   };
 
   const handleAnswerChange = (questionId: string, value: string) => {
-    setAnswers((previous) => ({ ...previous, [questionId]: value }));
+    const nextAnswers = { ...answersRef.current, [questionId]: value };
+    answersRef.current = nextAnswers;
+    setAnswers(nextAnswers);
     setErrors((previous) => {
       if (!previous[questionId]) return previous;
       const next = { ...previous };
@@ -385,57 +581,26 @@ export const AuditionForm: React.FC = () => {
 
     setShowErrorSummary(false);
     setErrors({});
-
-    if (!level || !track) {
-      setSubmitError('Sélectionne ton niveau et ta filière avant de continuer.');
-      return;
+    if (draftSaveTimerRef.current !== null) {
+      window.clearTimeout(draftSaveTimerRef.current);
+      draftSaveTimerRef.current = null;
     }
 
     setSubmitting(true);
     setSubmitError(null);
 
     try {
-      const responses: Record<string, string> = {};
-      const submissionAnswers: AuditionSubmissionAnswer[] = [];
-      const allQuestions = [
-        ...AUDITION_GENERAL_QUESTIONS,
-        ...levelQuestions,
-        ...AUDITION_FINAL_QUESTIONS,
-      ];
-
-      for (const question of allQuestions) {
-        const rawValue = (answers[question.id] ?? '').trim();
-        if (!rawValue) continue;
-
-        submissionAnswers.push({
-          questionId: question.id,
-          tallyId: question.tallyId,
-          section: getAuditionAnswerSection(question.id),
-          question: question.label,
-          value: rawValue,
-          displayValue:
-            question.type === 'choice'
-              ? getAuditionAnswerLabel(question, rawValue)
-              : rawValue,
-        });
-      }
-
-      const saved = await saveAuditionSubmission({
-        fullName: (answers['g-nom-et-prenom'] ?? '').trim(),
-        email: (answers['g-adresse-email'] ?? '').trim(),
-        whatsapp: normalizePhone(answers['g-numero-whatsapp'] ?? ''),
-        githubUrl: normalizeUrl(answers['f-lien-github-ou-portfolio-facultatif'] ?? ''),
-        level,
-        track,
-        tallySubmitted: false,
-        answers: submissionAnswers,
-      });
+      const saved = await saveAuditionSubmission(createSubmissionInput(answers));
       setSavedId(saved.id);
 
       setSubmitted(true);
       setShowErrorSummary(false);
       setErrors({});
     } catch (error) {
+      if (error instanceof DuplicateAuditionSubmissionError) {
+        setDuplicateSubmission(true);
+        return;
+      }
       // Aucun repli local : on laisse le formulaire ouvert avec une erreur visible.
       setSubmitError(
         error instanceof Error ? error.message : "L'envoi de la candidature a échoué."
@@ -453,24 +618,46 @@ export const AuditionForm: React.FC = () => {
 
   const handleFormSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting || submitted) return;
+    if (submitting || submitted || advancing) return;
+
+    if (timerExpired) {
+      void submitAudition(true);
+      return;
+    }
 
     if (step < 2) {
-      goToNextStep();
+      void goToNextStep();
       return;
     }
 
     void submitAudition();
   };
 
-  const resetForm = () => {
-    setAnswers({});
-    setErrors({});
-    setShowErrorSummary(false);
-    setSubmitError(null);
-    setSubmitted(false);
-    setSavedId(null);
-    setStep(0);
+  const resetForm = async () => {
+    setResetting(true);
+    try {
+      const draft = await resetAuditionDraft();
+      answersRef.current = {};
+      setAnswers({});
+      setErrors({});
+      setShowErrorSummary(false);
+      setSubmitError(null);
+      setDraftError(null);
+      setSubmitted(false);
+      setDuplicateSubmission(false);
+      setSavedId(null);
+      setStep(0);
+      setTimeLeft(draft.remainingSeconds);
+      setTimerExpired(false);
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : 'Impossible de démarrer une nouvelle candidature.'
+      );
+    } finally {
+      setResetting(false);
+    }
   };
 
   const fullName = (answers['g-nom-et-prenom'] ?? '').trim();
@@ -482,6 +669,15 @@ export const AuditionForm: React.FC = () => {
     { label: 'Email', value: answers['g-adresse-email'] || '—' },
     { label: 'WhatsApp', value: answers['g-numero-whatsapp'] || '—' },
   ];
+
+  if (draftLoading) {
+    return (
+      <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        Chargement du formulaire…
+      </div>
+    );
+  }
 
   return (
     <div ref={containerRef} className="scroll-mt-24">
@@ -556,10 +752,20 @@ export const AuditionForm: React.FC = () => {
             <button
               type="button"
               onClick={resetForm}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50"
+              disabled={resetting}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:cursor-wait disabled:opacity-60"
             >
-              <RotateCcw className="h-4 w-4" />
-              Remplir une autre candidature
+              {resetting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Préparation…
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="h-4 w-4" />
+                  Remplir une autre candidature
+                </>
+              )}
             </button>
             <button
               type="button"
@@ -573,6 +779,33 @@ export const AuditionForm: React.FC = () => {
               Retour à l'accueil
             </button>
           </div>
+          {submitError && (
+            <p role="alert" className="mt-4 text-sm text-red-700">
+              {submitError}
+            </p>
+          )}
+        </div>
+      ) : duplicateSubmission ? (
+        <div
+          role="alert"
+          className="rounded-3xl border border-amber-200 bg-amber-50 p-6 text-center sm:p-8"
+        >
+          <h3 className="text-xl font-bold tracking-tight text-slate-900">
+            Candidature déjà enregistrée
+          </h3>
+          <p className="mx-auto mt-3 max-w-lg text-sm leading-relaxed text-slate-700">
+            Une candidature existe déjà avec ce nom, cette adresse email ou ce numéro WhatsApp.
+            Pour corriger une erreur ou signaler un numéro partagé, contacte le bureau du club.
+          </p>
+          <a
+            href={`mailto:${CLUB_META.email}?subject=${encodeURIComponent(
+              'Vérification de candidature audition'
+            )}`}
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#261c72] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#1d1557]"
+          >
+            Contacter le bureau
+            <Mail className="h-4 w-4" />
+          </a>
         </div>
       ) : (
         <form ref={formRef} onSubmit={handleFormSubmit} noValidate>
@@ -580,7 +813,7 @@ export const AuditionForm: React.FC = () => {
             <div className="mb-2 flex items-center justify-between gap-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <span>Étape {step + 1} sur 3</span>
               <span className="font-mono normal-case tracking-normal text-[#261c72]">
-                {answeredRequiredCount}/{requiredCount} réponses requises
+                {answeredCount}/{stepQuestions.length} réponses saisies
               </span>
             </div>
             <div
@@ -640,9 +873,7 @@ export const AuditionForm: React.FC = () => {
                           Temps restant
                         </p>
                         <p className="text-[11px] leading-snug text-slate-500">
-                          {step < 2
-                            ? "Passage automatique à l'étape suivante à 00:00 · retour impossible."
-                            : 'Envoi automatique de ta candidature à 00:00.'}
+                          Envoi automatique des réponses déjà saisies à 00:00.
                         </p>
                       </div>
                     </div>
@@ -695,10 +926,12 @@ export const AuditionForm: React.FC = () => {
               <p>
                 <strong className="font-bold">
                   {errorCount === 1
-                    ? 'Une réponse est à compléter ou à corriger.'
-                    : `${errorCount} réponses sont à compléter ou à corriger.`}
+                    ? 'Une réponse est à corriger.'
+                    : `${errorCount} réponses sont à corriger.`}
                 </strong>{' '}
-                Vérifie les champs signalés ci-dessous.
+                {step === 0
+                  ? 'Complète tous les champs obligatoires.'
+                  : 'Corrige-les ou laisse-les vides.'}
               </p>
             </div>
           )}
@@ -710,6 +943,7 @@ export const AuditionForm: React.FC = () => {
                 question={question}
                 index={index}
                 value={answers[question.id] ?? ''}
+                required={step === 0 && question.required}
                 error={errors[question.id]}
                 onChange={(value) => handleAnswerChange(question.id, value)}
               />
@@ -718,8 +952,18 @@ export const AuditionForm: React.FC = () => {
 
           {step === 1 && levelQuestions.length === 0 && (
             <div className="mt-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-              Sélectionne d'abord ton niveau et ta filière à l'étape précédente pour afficher les
-              questions adaptées.
+              Sans niveau et filière renseignés, les questions techniques adaptées ne peuvent pas
+              être affichées.
+            </div>
+          )}
+
+          {draftError && (
+            <div
+              role="alert"
+              className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950"
+            >
+              Le brouillon temporaire n’a pas pu être sauvegardé. Une actualisation pourrait perdre
+              les dernières réponses saisies. {draftError}
             </div>
           )}
 
@@ -755,20 +999,30 @@ export const AuditionForm: React.FC = () => {
 
           <div className="mt-8 flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-center text-[11px] leading-relaxed text-slate-400 sm:text-left">
-              {step > 0
-                ? "Le retour à l'étape précédente est désactivé."
-                : "Dès l'étape 2, chaque page est chronométrée à 1 min 30."}
+              {step === 0
+                ? 'Tous les champs de cette étape sont obligatoires.'
+                : 'À zéro, les réponses saisies sont envoyées, même si certaines sont vides.'}
             </p>
 
             <button
               type="submit"
-              disabled={submitting || (step === 1 && levelQuestions.length === 0)}
+              disabled={submitting || advancing}
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#261c72] px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#1d1557] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
             >
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Envoi en cours…
+                </>
+              ) : advancing ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Sauvegarde…
+                </>
+              ) : timerExpired ? (
+                <>
+                  Réessayer l’envoi
+                  <Send className="h-4 w-4" />
                 </>
               ) : step < 2 ? (
                 <>

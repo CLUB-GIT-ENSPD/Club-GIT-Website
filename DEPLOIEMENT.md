@@ -26,10 +26,11 @@ Dans **Settings → Environment Variables**, définir :
 |---|---|
 | `ADMIN_CODE` | un code long et privé (remplace `club-git-admin`) |
 | `DATABASE_URL` | fournie par l'intégration Postgres |
+| `CRON_SECRET` | un secret aléatoire long pour autoriser le nettoyage des brouillons |
 
 Appliquer à **Production** et **Preview**. Sans `ADMIN_CODE`, les routes
 administrateur renvoient `503 ADMIN_CODE_NOT_CONFIGURED` sur Vercel (aucun mot de
-passe par défaut). Sans `DATABASE_URL`, les routes API renvoient une erreur 500
+passe par défaut). Sans `DATABASE_URL`, les routes API renvoient une erreur
 explicite : aucun stockage éphémère silencieux.
 
 ## 3. Déployer
@@ -37,16 +38,25 @@ explicite : aucun stockage éphémère silencieux.
 - `git push` sur la branche connectée, ou `vercel --prod`.
 - Build : `npm run build` (Vite), sortie `dist/`.
 - API : une fonction par route sous `api/audition-submissions/` (`index.ts`,
-  `[id].ts`, `admin/check.ts`) et `api/maintenance-requests/index.ts`, toutes branchées
-  sur l'application Express `server/api.ts`.
+  `[id].ts`, `admin/check.ts`, `draft/index.ts`, `draft/reset.ts`,
+  `draft/cleanup.ts`) et
+  `api/maintenance-requests/index.ts`, toutes branchées sur l'application Express
+  `server/api.ts`.
 - `vercel.json` réécrit le reste vers `/index.html` (SPA) sans intercepter `/api`.
 
 Au premier appel, les API créent automatiquement les tables `audition_submissions`
-et `maintenance_requests` (voir `server/postgresStore.ts` et
-`server/maintenanceStore.ts`). Le schéma de référence est dans `server/schema.sql`
-si vous préférez le créer manuellement. Le formulaire de maintenance confirme
-l'envoi uniquement après l'insertion dans Postgres ; si la base n'est pas configurée
-ou que l'insertion échoue, il affiche une erreur et ne génère pas de faux ticket.
+`audition_drafts` et `maintenance_requests` (voir les modules de stockage dans
+`server/`). Le schéma de référence est dans `server/schema.sql` si vous préférez le
+créer manuellement. Les brouillons deviennent expirés après 24 h ; le cron Vercel
+les purge chaque jour (la planification quotidienne est compatible avec le plan
+Hobby) et le secret `CRON_SECRET` protège cette route. Une requête ultérieure purge
+aussi immédiatement les brouillons expirés. Pour la candidature, le formulaire
+exige tous les champs de la première étape, qui n'est pas chronométrée. Les étapes 2
+et 3 soumettent les réponses saisies au bout de 90 secondes, même si certaines sont
+vides. Le serveur refuse une candidature si son nom, son email ou son numéro WhatsApp
+correspond déjà à une candidature enregistrée. Le formulaire de maintenance confirme
+l'envoi uniquement après l'insertion
+dans Postgres.
 
 ## 4. Vérifier
 
@@ -77,6 +87,8 @@ npm run dev
 - Avec `DATABASE_URL` : mêmes données que la production (attention aux tests).
 - Sans `DATABASE_URL` : repli sur `data/audition-submissions.json` (local,
   ignoré par Git), pratique pour développer hors ligne.
+- Les brouillons locaux expirés sont purgés au prochain accès à l'API ; sur Vercel,
+  le cron quotidien assure aussi leur purge même en l'absence de nouvelles visites.
 - Le formulaire de maintenance exige une base Postgres configurée ; sans elle,
   l'API renvoie une erreur et le formulaire ne confirme pas l'enregistrement.
 - `npm run build` puis `npm start` sert le site et l'API sur un seul port

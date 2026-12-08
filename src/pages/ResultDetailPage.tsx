@@ -93,8 +93,12 @@ export const ResultDetailPage: React.FC = () => {
       },
       {
         key: 'level',
-        title: `Questionnaire ${AUDITION_LEVEL_LABELS[submission.level] ?? ''}`.trim(),
-        description: `${AUDITION_TRACK_LABELS[submission.track] ?? submission.track} · questions techniques`,
+        title: submission.level
+          ? `Questionnaire ${AUDITION_LEVEL_LABELS[submission.level]}`
+          : 'Questionnaire technique',
+        description: submission.track
+          ? `${AUDITION_TRACK_LABELS[submission.track]} · questions techniques`
+          : 'Filière non renseignée · questions techniques',
       },
       {
         key: 'final',
@@ -188,7 +192,7 @@ export const ResultDetailPage: React.FC = () => {
                         Récapitulatif de candidature
                       </p>
                       <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-                        {state.submission.fullName}
+                        {state.submission.fullName || 'Candidat non renseigné'}
                       </h1>
                       <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                         <span className="inline-flex items-center gap-1">
@@ -215,10 +219,14 @@ export const ResultDetailPage: React.FC = () => {
 
                 <div className="mt-5 flex flex-wrap gap-2">
                   <span className="inline-flex rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-[#261c72]">
-                    {AUDITION_LEVEL_LABELS[state.submission.level] ?? `Niveau ${state.submission.level}`}
+                    {state.submission.level
+                      ? AUDITION_LEVEL_LABELS[state.submission.level]
+                      : 'Niveau non renseigné'}
                   </span>
                   <span className="inline-flex rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-bold text-orange-700">
-                    {AUDITION_TRACK_LABELS[state.submission.track] ?? state.submission.track}
+                    {state.submission.track
+                      ? AUDITION_TRACK_LABELS[state.submission.track]
+                      : 'Filière non renseignée'}
                   </span>
                   {hasAdminSession && (
                     <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-[11px] font-medium text-slate-500">
@@ -229,22 +237,36 @@ export const ResultDetailPage: React.FC = () => {
                 </div>
 
                 <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                  <a
-                    href={`mailto:${state.submission.email}`}
-                    className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 transition-colors hover:border-[#261c72]/30 hover:bg-indigo-50/40"
-                  >
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#261c72] shadow-xs">
-                      <Mail className="h-4 w-4" />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                        Email
+                  {state.submission.email ? (
+                    <a
+                      href={`mailto:${state.submission.email}`}
+                      className="group flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5 transition-colors hover:border-[#261c72]/30 hover:bg-indigo-50/40"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#261c72] shadow-xs">
+                        <Mail className="h-4 w-4" />
                       </span>
-                      <span className="block truncate text-sm font-medium text-slate-800 group-hover:text-[#261c72]">
-                        {state.submission.email}
+                      <span className="min-w-0">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Email
+                        </span>
+                        <span className="block truncate text-sm font-medium text-slate-800 group-hover:text-[#261c72]">
+                          {state.submission.email}
+                        </span>
                       </span>
-                    </span>
-                  </a>
+                    </a>
+                  ) : (
+                    <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3.5">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-slate-400 shadow-xs">
+                        <Mail className="h-4 w-4" />
+                      </span>
+                      <span>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                          Email
+                        </span>
+                        <span className="text-sm font-medium text-slate-500">Non renseigné</span>
+                      </span>
+                    </div>
+                  )}
 
                   {state.submission.whatsapp ? (
                     <a

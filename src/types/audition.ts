@@ -45,10 +45,25 @@ export interface AuditionSubmissionInput {
   email: string;
   whatsapp: string;
   githubUrl: string;
-  level: AuditionLevel;
-  track: AuditionTrack;
+  level: AuditionLevel | null;
+  track: AuditionTrack | null;
   tallySubmitted: boolean;
   answers: AuditionSubmissionAnswer[];
+}
+
+export type AuditionFormStep = 0 | 1 | 2;
+
+export interface AuditionDraftInput {
+  step: AuditionFormStep;
+  answers: AuditionAnswers;
+  submission: AuditionSubmissionInput;
+}
+
+export interface AuditionDraftRecord extends AuditionDraftInput {
+  id: string;
+  stepStartedAt: string;
+  updatedAt: string;
+  submissionId: string | null;
 }
 
 /** Candidature persistée côté serveur (Postgres). */
