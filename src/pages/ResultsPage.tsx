@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
   BarChart3,
   CalendarClock,
+  ClipboardList,
   Download,
   Eye,
   FileJson,
@@ -20,11 +21,13 @@ import {
   Table2,
   Trash2,
   Users,
+  Wrench,
 } from 'lucide-react';
 import { ResultsHeader } from '../components/ResultsHeader';
 import { AuditionAnalytics } from '../components/AuditionAnalytics';
 import { AUDITION_LEVEL_LABELS, AUDITION_TRACK_LABELS } from '../data/auditionData';
 import type { AuditionLevel, AuditionSubmission, AuditionTrack } from '../types/audition';
+import type { MaintenanceRequest } from '../types';
 import {
   clearAdminCode,
   deleteAuditionSubmission,
@@ -35,9 +38,12 @@ import {
   storeAdminCode,
 } from '../utils/auditionStorage';
 import { downloadSubmissionsCsv } from '../utils/auditionAnalytics';
+import { fetchMaintenanceRequests } from '../utils/maintenanceStorage';
 
 type ViewMode = 'loading' | 'gate' | 'results';
 type ResultView = 'list' | 'analyse';
+type AdminSection = 'auditions' | 'maintenance';
+type MaintenanceLoadState = 'idle' | 'loading' | 'loaded' | 'error';
 type LevelFilter = 'all' | AuditionLevel;
 type TrackFilter = 'all' | AuditionTrack;
 
@@ -58,10 +64,16 @@ export const ResultsPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [view, setView] = useState<ResultView>('list');
+  const [adminSection, setAdminSection] = useState<AdminSection>('auditions');
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('all');
   const [trackFilter, setTrackFilter] = useState<TrackFilter>('all');
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [maintenanceRequests, setMaintenanceRequests] = useState<MaintenanceRequest[]>([]);
+  const [maintenanceLoadState, setMaintenanceLoadState] =
+    useState<MaintenanceLoadState>('idle');
+  const [maintenanceError, setMaintenanceError] = useState<string | null>(null);
+  const maintenanceRequestSequence = useRef(0);
 
   const loadSubmissions = useCallback(async (code: string) => {
     setLoading(true);
@@ -113,6 +125,34 @@ export const ResultsPage: React.FC = () => {
     void loadSubmissions(adminCode);
   };
 
+  const loadMaintenanceRequests = useCallback(async (code: string) => {
+    const requestSequence = ++maintenanceRequestSequence.current;
+    setMaintenanceLoadState('loading');
+    setMaintenanceError(null);
+
+    try {
+      const requests = await fetchMaintenanceRequests(code);
+      if (requestSequence !== maintenanceRequestSequence.current) return;
+      setMaintenanceRequests(requests);
+      setMaintenanceLoadState('loaded');
+    } catch (error) {
+      if (requestSequence !== maintenanceRequestSequence.current) return;
+      setMaintenanceError(
+        error instanceof Error
+          ? error.message
+          : 'Les demandes de maintenance n’ont pas pu être chargées.'
+      );
+      setMaintenanceLoadState('error');
+    }
+  }, []);
+
+  const handleAdminSectionChange = (section: AdminSection) => {
+    setAdminSection(section);
+    if (section === 'maintenance' && maintenanceLoadState === 'idle') {
+      void loadMaintenanceRequests(adminCode);
+    }
+  };
+
   const handleDelete = async (submission: AuditionSubmission) => {
     if (
       !window.confirm(
@@ -141,10 +181,15 @@ export const ResultsPage: React.FC = () => {
   };
 
   const handleLock = () => {
+    maintenanceRequestSequence.current += 1;
     clearAdminCode();
     setAdminCode('');
     setCodeInput('');
     setSubmissions([]);
+    setMaintenanceRequests([]);
+    setMaintenanceLoadState('idle');
+    setMaintenanceError(null);
+    setAdminSection('auditions');
     setMode('gate');
     setGateError(null);
   };
@@ -197,11 +242,10 @@ export const ResultsPage: React.FC = () => {
               Espace du bureau
             </p>
             <h1 className="mt-1 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-              Résultats des auditions
+              Administration du club
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Consulte les candidatures reçues, le profil des candidats et le détail de leurs
-              réponses.
+              Consulte les candidatures et les demandes de maintenance reçues par le club.
             </p>
           </div>
 
@@ -293,6 +337,51 @@ export const ResultsPage: React.FC = () => {
 
           {mode === 'results' && (
             <div className="mt-8 space-y-6">
+              <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => handleAdminSectionChange('auditions')}
+                  aria-pressed={adminSection === 'auditions'}
+                  className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${
+                    adminSection === 'auditions'
+                      ? 'border-[#261c72] text-[#261c72]'
+                      : 'border-transparent text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  <Table2 className="h-3.5 w-3.5" />
+                  Candidatures
+                  <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
+                    {submissions.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAdminSectionChange('maintenance')}
+                  aria-pressed={adminSection === 'maintenance'}
+                  className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors ${
+                    adminSection === 'maintenance'
+                      ? 'border-[#261c72] text-[#261c72]'
+                      : 'border-transparent text-slate-500 hover:text-slate-700'
+                  }`}
+                >
+                  <ClipboardList className="h-3.5 w-3.5" />
+                  Demandes de maintenance
+                  <span className="rounded-full bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600">
+                    {maintenanceRequests.length}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleLock}
+                  className="ml-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Verrouiller
+                </button>
+              </div>
+
+              {adminSection === 'auditions' ? (
+                <>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <StatCard icon={<Users className="h-4 w-4" />} label="Candidatures" value={String(stats.total)} />
                 <StatCard
@@ -408,14 +497,6 @@ export const ResultsPage: React.FC = () => {
                   >
                     <FileSpreadsheet className="h-3.5 w-3.5" />
                     Exporter CSV
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleLock}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50"
-                  >
-                    <LogOut className="h-3.5 w-3.5" />
-                    Verrouiller
                   </button>
                 </div>
               </div>
@@ -606,6 +687,15 @@ export const ResultsPage: React.FC = () => {
                   </div>
                 </div>
               )}
+                </>
+              ) : (
+                <MaintenanceRequestsSection
+                  requests={maintenanceRequests}
+                  loadState={maintenanceLoadState}
+                  error={maintenanceError}
+                  onRefresh={() => void loadMaintenanceRequests(adminCode)}
+                />
+              )}
             </div>
           )}
         </div>
@@ -620,6 +710,132 @@ export const ResultsPage: React.FC = () => {
     </div>
   );
 };
+
+interface MaintenanceRequestsSectionProps {
+  requests: MaintenanceRequest[];
+  loadState: MaintenanceLoadState;
+  error: string | null;
+  onRefresh: () => void;
+}
+
+const MaintenanceRequestsSection: React.FC<MaintenanceRequestsSectionProps> = ({
+  requests,
+  loadState,
+  error,
+  onRefresh,
+}) => (
+  <section className="space-y-4" aria-labelledby="maintenance-requests-title">
+    <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+      <div>
+        <h2 id="maintenance-requests-title" className="text-base font-bold text-slate-900">
+          Demandes de maintenance
+        </h2>
+        <p className="mt-1 text-xs text-slate-500">
+          {requests.length} demande{requests.length === 1 ? '' : 's'} enregistrée
+          {requests.length === 1 ? '' : 's'}
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={onRefresh}
+        disabled={loadState === 'loading'}
+        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-400 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        <RefreshCw className={`h-3.5 w-3.5 ${loadState === 'loading' ? 'animate-spin' : ''}`} />
+        Actualiser
+      </button>
+    </div>
+
+    {error && (
+      <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        {error}
+      </p>
+    )}
+
+    {loadState === 'loading' && requests.length === 0 && (
+      <div className="flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white p-10 text-sm text-slate-600">
+        <Loader2 className="h-4 w-4 animate-spin text-[#261c72]" />
+        Chargement des demandes…
+      </div>
+    )}
+
+    {loadState === 'loaded' && requests.length === 0 && (
+      <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center shadow-xs">
+        <Wrench className="mx-auto h-6 w-6 text-slate-400" />
+        <h3 className="mt-3 text-sm font-bold text-slate-900">Aucune demande pour le moment</h3>
+        <p className="mt-1 text-sm text-slate-600">
+          Les demandes de maintenance apparaîtront ici après leur envoi.
+        </p>
+      </div>
+    )}
+
+    {requests.length > 0 && (
+      <div className="space-y-3">
+        {requests.map((request) => (
+          <article
+            key={request.id}
+            className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-xs font-bold text-[#261c72]">
+                    {request.ticketNumber}
+                  </span>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      request.urgency === 'urgente'
+                        ? 'bg-red-50 text-red-700'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {request.urgency === 'urgente' ? 'Urgente' : 'Normale'}
+                  </span>
+                </div>
+                <h3 className="mt-1 font-semibold text-slate-900">{request.serviceType}</h3>
+              </div>
+              <time
+                dateTime={request.submittedAt}
+                className="text-xs text-slate-500"
+              >
+                {formatSubmissionDate(request.submittedAt)}
+              </time>
+            </div>
+
+            <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
+              <p className="text-slate-700">
+                <span className="font-semibold">Demandeur : </span>
+                {request.fullName}
+              </p>
+              <p className="break-all text-slate-700">
+                <span className="font-semibold">Email : </span>
+                {request.email}
+              </p>
+              <p className="text-slate-700">
+                <span className="font-semibold">Téléphone : </span>
+                {request.phone}
+              </p>
+              <p className="text-slate-700">
+                <span className="font-semibold">Niveau : </span>
+                {request.academicLevel}
+              </p>
+              {request.deviceOrTopic && (
+                <p className="text-slate-700 sm:col-span-2">
+                  <span className="font-semibold">Équipement / sujet : </span>
+                  {request.deviceOrTopic}
+                </p>
+              )}
+            </div>
+
+            <p className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700">
+              {request.details}
+            </p>
+          </article>
+        ))}
+      </div>
+    )}
+  </section>
+);
 
 interface StatCardProps {
   icon: React.ReactNode;

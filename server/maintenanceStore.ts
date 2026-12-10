@@ -92,3 +92,15 @@ export async function addMaintenanceRequest(
 
   return mapRow(rows[0]);
 }
+
+export async function listMaintenanceRequests(): Promise<MaintenanceRequest[]> {
+  await ensureSchema();
+
+  const { rows } = await getPool().query<MaintenanceRequestRow>(
+    `select id, ticket_number, submitted_at, full_name, email, phone,
+       academic_level, service_type, device_or_topic, urgency, details
+       from maintenance_requests
+      order by submitted_at desc`
+  );
+  return rows.map(mapRow);
+}

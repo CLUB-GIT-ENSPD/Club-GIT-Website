@@ -43,3 +43,40 @@ export async function saveMaintenanceRequest(
 
   return payload.request;
 }
+
+export async function fetchMaintenanceRequests(
+  adminCode: string
+): Promise<MaintenanceRequest[]> {
+  let response: Response;
+
+  try {
+    response = await fetch(API_URL, {
+      headers: {
+        Accept: 'application/json',
+        'x-admin-code': adminCode,
+      },
+    });
+  } catch {
+    throw new Error('Impossible de joindre le serveur pour charger les demandes de maintenance.');
+  }
+
+  const payload = isJsonResponse(response)
+    ? ((await response.json()) as {
+        ok?: boolean;
+        requests?: MaintenanceRequest[];
+        error?: string;
+      })
+    : null;
+
+  if (response.status === 401) {
+    throw new Error('Accès refusé : le code administrateur est invalide.');
+  }
+  if (response.status === 503 && payload?.error === 'DATABASE_NOT_CONFIGURED') {
+    throw new Error("La base de données des demandes de maintenance n'est pas configurée.");
+  }
+  if (!response.ok || !payload?.ok || !Array.isArray(payload.requests)) {
+    throw new Error('Le serveur n’a pas pu charger les demandes de maintenance. Réessaie.');
+  }
+
+  return payload.requests;
+}

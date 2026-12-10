@@ -25,7 +25,10 @@ import {
   saveDraft,
   submitDraft,
 } from './auditionDraftStore.js';
-import { addMaintenanceRequest } from './maintenanceStore.js';
+import {
+  addMaintenanceRequest,
+  listMaintenanceRequests,
+} from './maintenanceStore.js';
 import {
   DuplicateAuditionSubmissionError,
   IncompleteAuditionProfileError,
@@ -375,6 +378,21 @@ export function createAuditionApi(): Express {
       res.status(201).json({ ok: true, request });
     } catch (error) {
       console.error('[maintenance-api] Impossible d’enregistrer la demande :', error);
+      res.status(500).json({ ok: false, error: 'STORAGE_ERROR' });
+    }
+  });
+
+  app.get('/maintenance-requests', requireAdmin, async (_req, res) => {
+    if (!isDatabaseConfigured()) {
+      res.status(503).json({ ok: false, error: 'DATABASE_NOT_CONFIGURED' });
+      return;
+    }
+
+    try {
+      const requests = await listMaintenanceRequests();
+      res.json({ ok: true, requests });
+    } catch (error) {
+      console.error('[maintenance-api] Impossible de lire les demandes :', error);
       res.status(500).json({ ok: false, error: 'STORAGE_ERROR' });
     }
   });
