@@ -48,11 +48,11 @@ const AUDITION_GENERAL_QUESTIONS_RAW: AuditionQuestion[] = [
     {
       id: "g-ta-filiere",
       tallyId: "5fb47fde-d1af-4e28-8544-c29c5e32039a",
-      label: "Ta filière",
+      label: "Ta filière de prédilection",
       type: "choice",
       required: true,
       options: [
-        { tallyId: "beef1484-a8ba-4dba-b87f-ab52b1d2773c", label: "Informatique" },
+        { tallyId: "beef1484-a8ba-4dba-b87f-ab52b1d2773c", label: "Informatique (GLO,SSI,MSI,Cyber)" },
         { tallyId: "99396027-5cee-4d59-bd83-bd680778dde3", label: "Télécoms" },
       ],
     },
