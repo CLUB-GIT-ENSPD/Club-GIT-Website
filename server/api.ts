@@ -33,6 +33,7 @@ import {
 } from './auditionSubmissionRules.js';
 import {
   addSubmission,
+  deleteSubmission,
   findSubmission,
   getSubmissionStorage,
   listSubmissions,
@@ -388,6 +389,20 @@ export function createAuditionApi(): Express {
       res.json({ ok: true, storage: getSubmissionStorage(), submissions });
     } catch (error) {
       console.error('[audition-api] Impossible de lire les candidatures :', error);
+      res.status(500).json({ ok: false, error: 'STORAGE_ERROR' });
+    }
+  });
+
+  app.delete('/audition-submissions/:id', requireAdmin, async (req, res) => {
+    try {
+      const deleted = await deleteSubmission(req.params.id);
+      if (!deleted) {
+        res.status(404).json({ ok: false, error: 'NOT_FOUND' });
+        return;
+      }
+      res.json({ ok: true });
+    } catch (error) {
+      console.error('[audition-api] Impossible de supprimer la candidature :', error);
       res.status(500).json({ ok: false, error: 'STORAGE_ERROR' });
     }
   });

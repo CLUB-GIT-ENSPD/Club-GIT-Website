@@ -24,10 +24,10 @@ export const HomePage: React.FC = () => {
           <div className="flex items-end justify-between mb-8">
             <div className="max-w-2xl">
               <h2 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-                Deux filières d'excellence.
+                Cinq filières d'excellence.
               </h2>
               <p className="mt-2 text-slate-600 text-sm sm:text-base">
-                Génie Logiciel (GLO) & Réseaux Télécoms (GRT) — le cœur du département GIT.
+                Génie Logiciel (GLO), Réseaux Télécoms (GRT), Sécurité des Systèmes d'Information (SSI), Management des Systèmes d'Information (MSI), Cybersécurité & Cyberdéfense — le cœur du département GIT.
               </p>
             </div>
             <Link

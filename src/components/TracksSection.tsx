@@ -18,19 +18,19 @@ export const TracksSection: React.FC<TracksSectionProps> = ({
         {/* Section Header */}
         <div className="max-w-3xl mb-12 sm:mb-16">
           <h2 className="text-2xl sm:text-4xl font-bold text-slate-900 tracking-tight leading-tight">
-            Les 2 filières d'ingénierie du département GIT.
+            Les 5 filières d'ingénierie du département GIT.
           </h2>
           <p className="mt-3 text-slate-600 text-sm sm:text-base leading-relaxed">
-            Formations d'ingénieurs de conception d'élite à l'ENSPD : architecture logicielle distribuée et ingénierie des réseaux & télécommunications numériques.
+            Des formations d'ingénieurs de conception en développement logiciel, réseaux, sécurité et management des systèmes d'information.
           </p>
         </div>
 
-        {/* 2 Visual Cards Side-by-Side (GLO & GRT) */}
+        {/* Filières d'ingénierie */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-10">
           {TRACKS_DATA.map((track) => {
-            const isGLO = track.id === 'glo';
-            const Icon = isGLO ? Code : Network;
-            const accentColor = isGLO ? '#261c72' : '#ff7f00';
+            const isCode = track.iconName === 'code';
+            const Icon = isCode ? Code : Network;
+            const accentColor = isCode ? '#261c72' : '#ff7f00';
 
             return (
               <div
@@ -73,7 +73,7 @@ export const TracksSection: React.FC<TracksSectionProps> = ({
                       <div className="flex items-center gap-2 mb-1">
                         <div
                           className="w-8 h-8 rounded-lg flex items-center justify-center"
-                          style={{ backgroundColor: isGLO ? '#261c72' : '#ff7f00' }}
+                          style={{ backgroundColor: accentColor }}
                         >
                           <Icon className="w-4 h-4 text-white" />
                         </div>

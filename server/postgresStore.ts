@@ -134,6 +134,34 @@ export async function findSubmission(
   }
 }
 
+export async function deleteSubmission(id: string): Promise<boolean> {
+  if (!UUID_PATTERN.test(id)) return false;
+
+  await ensureSchema();
+  const client = await getPool().connect();
+  try {
+    await client.query('begin');
+    const existing = await client.query(
+      'select id from audition_submissions where id = $1 for update',
+      [id]
+    );
+    if (existing.rowCount === 0) {
+      await client.query('commit');
+      return false;
+    }
+
+    await client.query('delete from audition_drafts where submission_id = $1', [id]);
+    await client.query('delete from audition_submissions where id = $1', [id]);
+    await client.query('commit');
+    return true;
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function findSubmissionWithClient(
   client: PoolClient,
   id: string

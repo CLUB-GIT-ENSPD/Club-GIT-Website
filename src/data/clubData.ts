@@ -19,7 +19,7 @@ export const CLUB_META = {
   },
   stats: [
     { value: "+100", label: "Membres Actifs", detail: "Étudiants ingénieurs du cycle polytechnicien" },
-    { value: "2", label: "Filières d'Ingénierie", detail: "Génie Logiciel (GLO) & Réseaux Télécoms (GRT)" },
+    { value: "5", label: "Filières d'Ingénierie", detail: "Génie Logiciel (GLO), Réseaux Télécoms (GRT), Sécurité des Systèmes d'Information (SSI), Management des Systèmes d'Information (MSI), Cybersécurité & Cyberdéfense" },
     { value: "5+", label: "Projets & Hackathons", detail: "Solutions concrètes développées pour le campus" },
     { value: "100%", label: "Soutenances Accompagnées", detail: "Taux de réussite aux jurys de diplôme d'ingénieur" }
   ]
@@ -45,9 +45,45 @@ export const TRACKS_DATA: Track[] = [
     description: "Ingénierie des infrastructures d'interconnexion, transmission haut débit et télécommunications numériques. Déploiement de réseaux opérateurs (4G/5G, Fibre Optique), routage avancé et administration systèmes.",
     iconName: "network",
     imageUrl: "/images/grt.jpg",
-    technologies: ["Cisco IOS", "MikroTik RouterOS", "Fibre Optique & FTTH", "Wireshark", "Linux Administration", "VoIP / Asterisk", "BGP / OSPF"],
+    technologies: ["Cisco IOS", "Huawei", "MikroTik RouterOS", "Fibre Optique & FTTH", "Wireshark", "Linux Administration", "VoIP / Asterisk", "BGP / OSPF"],
     careers: ["Ingénieur Réseaux & Télécoms", "Administrateur Systèmes & Infrastructure", "Ingénieur Transmission & Déploiement", "Architecte Réseau Cloud"],
     featuredTopics: ["Routage IP dynamique & SDN", "Réseaux d'opérateurs mobiles 4G/5G", "Infrastructures Datacenter & Virtualisation", "Téléphonie IP et communication unifiée"],
+    diploma: "Diplôme d'Ingénieur de Conception (Bac +5)"
+  },
+  {
+    id: "ssi",
+    shortCode: "SSI",
+    name: "Sécurité des Systèmes d'Information",
+    description: "Protection des systèmes, des réseaux et des données face aux menaces numériques. La formation couvre l'analyse des risques, la sécurité des infrastructures et la réponse aux incidents.",
+    iconName: "network",
+    imageUrl: "/images/ssi.jpg",
+    technologies: ["Linux", "Sécurité réseau", "Cryptographie", "Gestion des risques", "SIEM", "Audit de sécurité"],
+    careers: ["Ingénieur sécurité", "Analyste SOC", "Consultant cybersécurité", "Auditeur sécurité"],
+    featuredTopics: ["Analyse et gestion des risques", "Sécurité des réseaux et systèmes", "Détection et réponse aux incidents", "Gouvernance de la sécurité"],
+    diploma: "Diplôme d'Ingénieur de Conception (Bac +5)"
+  },
+  {
+    id: "msi",
+    shortCode: "MSI",
+    name: "Management des Systèmes d'Information",
+    description: "Conception et pilotage des systèmes d'information au service de la stratégie des organisations. La filière associe technologies numériques, gestion de projets et gouvernance des SI.",
+    iconName: "code",
+    imageUrl: "/images/msi.jpg",
+    technologies: ["Architecture SI", "Bases de données", "ERP", "Gestion de projets", "Business Intelligence", "Gouvernance IT"],
+    careers: ["Consultant SI", "Chef de projet informatique", "Architecte SI", "Analyste fonctionnel"],
+    featuredTopics: ["Urbanisation et architecture des SI", "Pilotage de projets numériques", "Gouvernance et qualité des SI", "Données décisionnelles et transformation numérique"],
+    diploma: "Diplôme d'Ingénieur de Conception (Bac +5)"
+  },
+  {
+    id: "cybersecurite",
+    shortCode: "CYBER",
+    name: "Cybersécurité & Cyberdéfense",
+    description: "Défense des infrastructures numériques et anticipation des cyberattaques. Les étudiants développent des compétences en sécurité offensive et défensive, investigation numérique et cyber-résilience.",
+    iconName: "network",
+    imageUrl: "/images/cyber.jpg",
+    technologies: ["Sécurité offensive", "Sécurité défensive", "Forensique numérique", "Threat Intelligence", "SOC", "Réponse à incident"],
+    careers: ["Ingénieur cybersécurité", "Analyste cyberdéfense", "Consultant en sécurité offensive", "Expert en réponse à incident"],
+    featuredTopics: ["Opérations de cyberdéfense", "Investigation numérique et forensique", "Tests d'intrusion et sécurité applicative", "Résilience et réponse aux cyberattaques"],
     diploma: "Diplôme d'Ingénieur de Conception (Bac +5)"
   }
 ];

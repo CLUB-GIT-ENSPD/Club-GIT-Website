@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Table2,
+  Trash2,
   Users,
 } from 'lucide-react';
 import { ResultsHeader } from '../components/ResultsHeader';
@@ -26,6 +27,7 @@ import { AUDITION_LEVEL_LABELS, AUDITION_TRACK_LABELS } from '../data/auditionDa
 import type { AuditionLevel, AuditionSubmission, AuditionTrack } from '../types/audition';
 import {
   clearAdminCode,
+  deleteAuditionSubmission,
   downloadSubmissionsJson,
   fetchAuditionSubmissions,
   formatSubmissionDate,
@@ -58,6 +60,8 @@ export const ResultsPage: React.FC = () => {
   const [view, setView] = useState<ResultView>('list');
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('all');
   const [trackFilter, setTrackFilter] = useState<TrackFilter>('all');
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const loadSubmissions = useCallback(async (code: string) => {
     setLoading(true);
@@ -107,6 +111,33 @@ export const ResultsPage: React.FC = () => {
 
   const handleRefresh = () => {
     void loadSubmissions(adminCode);
+  };
+
+  const handleDelete = async (submission: AuditionSubmission) => {
+    if (
+      !window.confirm(
+        `Supprimer définitivement la candidature de ${submission.fullName || 'ce candidat'} ?`
+      )
+    ) {
+      return;
+    }
+
+    setDeletingId(submission.id);
+    setDeleteError(null);
+    try {
+      await deleteAuditionSubmission(submission.id, adminCode);
+      setSubmissions((current) =>
+        current.filter((item) => item.id !== submission.id)
+      );
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error
+          ? error.message
+          : 'La candidature n’a pas pu être supprimée.'
+      );
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   const handleLock = () => {
@@ -421,6 +452,15 @@ export const ResultsPage: React.FC = () => {
                 </button>
               </div>
 
+              {deleteError && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                >
+                  {deleteError}
+                </p>
+              )}
+
               {view === 'analyse' ? (
                 <AuditionAnalytics submissions={scopedSubmissions} />
               ) : submissions.length === 0 ? (
@@ -475,7 +515,7 @@ export const ResultsPage: React.FC = () => {
                             Reçu le
                           </th>
                           <th scope="col" className="px-4 py-3 text-right font-bold sm:px-5">
-                            Détail
+                            Actions
                           </th>
                         </tr>
                       </thead>
@@ -521,14 +561,31 @@ export const ResultsPage: React.FC = () => {
                               {formatSubmissionDate(submission.submittedAt)}
                             </td>
                             <td className="px-4 py-3.5 text-right sm:px-5">
-                              <Link
-                                to={`/resultats/${submission.id}`}
-                                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#261c72] hover:text-[#261c72]"
-                                aria-label={`Voir la candidature de ${submission.fullName}`}
-                              >
-                                <Eye className="h-3.5 w-3.5" />
-                                <span className="hidden sm:inline">Voir</span>
-                              </Link>
+                              <div className="inline-flex items-center gap-1.5">
+                                <Link
+                                  to={`/resultats/${submission.id}`}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-[#261c72] hover:text-[#261c72]"
+                                  aria-label={`Voir la candidature de ${submission.fullName}`}
+                                >
+                                  <Eye className="h-3.5 w-3.5" />
+                                  <span className="hidden sm:inline">Voir</span>
+                                </Link>
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDelete(submission)}
+                                  disabled={deletingId !== null}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 transition-colors hover:border-red-300 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                  aria-label={`Supprimer la candidature de ${submission.fullName}`}
+                                  title="Supprimer cette candidature"
+                                >
+                                  {deletingId === submission.id ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  )}
+                                  <span className="hidden sm:inline">Supprimer</span>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))}

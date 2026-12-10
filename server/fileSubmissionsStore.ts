@@ -72,6 +72,24 @@ export async function findSubmission(
   return submissions.find((submission) => submission.id === id) ?? null;
 }
 
+export function deleteSubmission(id: string): Promise<boolean> {
+  const task = writeQueue.then(async () => {
+    const submissions = await readSubmissions();
+    const index = submissions.findIndex((submission) => submission.id === id);
+    if (index < 0) return false;
+
+    submissions.splice(index, 1);
+    const { dir, file, temp } = getPaths();
+    await fs.mkdir(dir, { recursive: true });
+    await fs.writeFile(temp, `${JSON.stringify(submissions, null, 2)}\n`, 'utf8');
+    await fs.rename(temp, file);
+    return true;
+  });
+
+  writeQueue = task.catch(() => undefined);
+  return task;
+}
+
 export function addSubmission(
   input: AuditionSubmissionInput
 ): Promise<AuditionSubmission> {

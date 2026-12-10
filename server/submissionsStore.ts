@@ -3,6 +3,7 @@ import type {
   AuditionSubmissionInput,
 } from '../src/types/audition';
 import { isDatabaseConfigured } from './db.js';
+import { deleteFileDraftsForSubmission } from './auditionDraftStore.js';
 import * as fileStore from './fileSubmissionsStore.js';
 import * as postgresStore from './postgresStore.js';
 
@@ -54,4 +55,14 @@ export function addSubmission(
   return getSubmissionStorage() === 'postgres'
     ? postgresStore.addSubmission(input)
     : fileStore.addSubmission(input);
+}
+
+export async function deleteSubmission(id: string): Promise<boolean> {
+  if (getSubmissionStorage() === 'postgres') {
+    return postgresStore.deleteSubmission(id);
+  }
+
+  const deleted = await fileStore.deleteSubmission(id);
+  if (deleted) await deleteFileDraftsForSubmission(id);
+  return deleted;
 }

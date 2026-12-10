@@ -246,6 +246,35 @@ export async function fetchAuditionSubmissions(
   return { ok: true, submissions: payload.submissions };
 }
 
+export async function deleteAuditionSubmission(
+  id: string,
+  adminCode: string
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: {
+        Accept: 'application/json',
+        'x-admin-code': adminCode,
+      },
+    });
+  } catch {
+    throw new Error('Impossible de joindre le serveur pour supprimer cette candidature.');
+  }
+
+  const payload = await readJsonPayload<{ ok?: boolean; error?: string }>(response);
+  if (response.status === 401 || response.status === 503) {
+    throw new Error("Accès refusé : vérifie le code administrateur puis réessaie.");
+  }
+  if (response.status === 404) {
+    throw new Error("Cette candidature n'existe plus.");
+  }
+  if (!response.ok || !payload?.ok) {
+    throw new Error('Le serveur n’a pas pu supprimer cette candidature. Réessaie.');
+  }
+}
+
 export function downloadSubmissionsJson(submissions: AuditionSubmission[]): void {
   const blob = new Blob([JSON.stringify(submissions, null, 2)], {
     type: 'application/json',

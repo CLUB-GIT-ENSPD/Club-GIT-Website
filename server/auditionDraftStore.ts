@@ -308,3 +308,13 @@ export async function deleteDraft(id: string): Promise<void> {
   await ensureSchema();
   await getPool().query('delete from audition_drafts where id = $1', [id]);
 }
+
+export async function deleteFileDraftsForSubmission(
+  submissionId: string
+): Promise<void> {
+  await withFileDrafts(async (drafts) => {
+    for (let index = drafts.length - 1; index >= 0; index -= 1) {
+      if (drafts[index].submissionId === submissionId) drafts.splice(index, 1);
+    }
+  });
+}
