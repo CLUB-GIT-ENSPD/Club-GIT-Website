@@ -1333,7 +1333,12 @@ export function getAuditionLevelFromAnswer(answer?: string): AuditionLevel | nul
 
 export function getAuditionTrackFromAnswer(answer?: string): AuditionTrack | null {
   const label = findAuditionOptionLabel(AUDITION_TRACK_QUESTION_ID, answer);
-  if (label === AUDITION_TRACK_LABELS.informatique) return 'informatique';
+  if (
+    label === AUDITION_TRACK_LABELS.informatique ||
+    label?.startsWith(`${AUDITION_TRACK_LABELS.informatique} (`)
+  ) {
+    return 'informatique';
+  }
   if (label === AUDITION_TRACK_LABELS.telecoms) return 'telecoms';
   return null;
 }
