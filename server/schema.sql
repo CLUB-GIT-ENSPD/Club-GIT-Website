@@ -56,3 +56,23 @@ create table if not exists maintenance_requests (
 
 create index if not exists maintenance_requests_submitted_at_idx
   on maintenance_requests (submitted_at desc);
+
+-- État et idempotence des e-mails de résultats envoyés via Resend.
+create table if not exists audition_result_email_deliveries (
+  campaign_id text not null,
+  submission_id uuid not null references audition_submissions (id) on delete cascade,
+  recipient_email text not null,
+  score smallint not null,
+  total smallint not null,
+  status text not null check (status in ('pending', 'sending', 'sent', 'failed')),
+  attempts integer not null default 0,
+  resend_id text,
+  error text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  sent_at timestamptz,
+  primary key (campaign_id, submission_id)
+);
+
+create index if not exists audition_result_email_deliveries_status_idx
+  on audition_result_email_deliveries (campaign_id, status, updated_at);

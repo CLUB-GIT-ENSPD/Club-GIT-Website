@@ -71,3 +71,13 @@ export interface AuditionSubmission extends AuditionSubmissionInput {
   id: string;
   submittedAt: string;
 }
+
+export interface AuditionScore {
+  score: number;
+  total: number;
+}
+
+/** Candidature enrichie avec le score, renvoyée uniquement à l'interface admin. */
+export interface AdminAuditionSubmission extends AuditionSubmission {
+  score: AuditionScore | null;
+}

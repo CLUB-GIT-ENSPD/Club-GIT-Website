@@ -1,14 +1,25 @@
 // JoinPage.txs
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CLUB_META } from '../data/clubData';
 import { AuditionForm } from '../components/AuditionForm';
 import { ArrowLeft, CheckCircle2, HelpCircle, Mail, Award, Info, ClipboardList } from 'lucide-react';
+import { AUDITION_CLOSES_AT, isAuditionClosed } from '../utils/auditionAvailability';
 
 export const JoinPage: React.FC = () => {
   const navigate = useNavigate();
+  const [closed, setClosed] = useState(isAuditionClosed);
   const goHome = () => navigate('/');
+
+  useEffect(() => {
+    if (closed) return;
+    const timeout = window.setTimeout(
+      () => setClosed(true),
+      Math.max(0, AUDITION_CLOSES_AT - Date.now())
+    );
+    return () => window.clearTimeout(timeout);
+  }, [closed]);
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
@@ -53,6 +64,23 @@ export const JoinPage: React.FC = () => {
       {/* Main Page Content */}
       <main className="flex-1 py-10 sm:py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {closed ? (
+            <section
+              role="status"
+              className="mx-auto max-w-2xl rounded-3xl border border-orange-200 bg-white p-8 text-center shadow-sm sm:p-12"
+            >
+              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-50 text-[#ff7f00]">
+                <Award className="h-7 w-7" />
+              </div>
+              <h1 className="mt-5 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                Auditions terminées
+              </h1>
+              <p className="mt-3 text-base leading-relaxed text-slate-600">
+                Les auditions sont terminées. Revenez une prochaine fois !
+              </p>
+            </section>
+          ) : (
+            <>
           {/* Intro Banner */}
           <div className="max-w-3xl mb-6 sm:mb-8">
             <h1 className="text-3xl sm:text-5xl font-bold text-slate-900 tracking-tight leading-tight">
@@ -164,6 +192,8 @@ export const JoinPage: React.FC = () => {
                 </div>
               </div>
             </div>
+            </>
+          )}
         </div>
       </main>
 

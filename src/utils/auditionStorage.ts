@@ -1,4 +1,5 @@
 import type {
+  AdminAuditionSubmission,
   AuditionAnswers,
   AuditionDraftInput,
   AuditionFormStep,
@@ -29,7 +30,7 @@ export type AuditionDraftLoadResult =
   | { draft: null; submission: AuditionSubmission };
 
 export type AdminSubmissionsResult =
-  | { ok: true; submissions: AuditionSubmission[] }
+  | { ok: true; submissions: AdminAuditionSubmission[] }
   | { ok: false; reason: 'unauthorized' | 'network' | 'error'; status?: number; code?: string };
 
 /**
@@ -235,7 +236,7 @@ export async function fetchAuditionSubmissions(
 
   const payload = (await response.json()) as {
     ok?: boolean;
-    submissions?: AuditionSubmission[];
+    submissions?: AdminAuditionSubmission[];
     error?: string;
   };
 

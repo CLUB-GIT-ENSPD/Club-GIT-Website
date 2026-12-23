@@ -15,6 +15,9 @@ import type {
 } from '../src/types/audition.ts';
 import type { ServiceRequestForm } from '../src/types/index.ts';
 import { normalizePhone } from '../src/utils/auditionAnswers.js';
+import { AUDITION_CLOSES_AT, isAuditionClosed } from '../src/utils/auditionAvailability.js';
+import { sendAuditionResultEmails } from './auditionResultMailer.js';
+import { getAuditionScore } from './auditionScoring.js';
 import { isDatabaseConfigured } from './db.js';
 import {
   AUDITION_DRAFT_TTL_SECONDS,
@@ -261,6 +264,49 @@ export function createAuditionApi(): Express {
     }
   });
 
+  app.get('/audition-submissions/results/send', async (req, res) => {
+    const cronSecret = process.env.CRON_SECRET;
+    if (!cronSecret || req.get('authorization') !== `Bearer ${cronSecret}`) {
+      res.status(401).json({ ok: false, error: 'UNAUTHORIZED' });
+      return;
+    }
+
+    if (!isDatabaseConfigured()) {
+      res.status(503).json({ ok: false, error: 'DATABASE_NOT_CONFIGURED' });
+      return;
+    }
+    if (Date.now() < AUDITION_CLOSES_AT) {
+      res.status(425).json({ ok: false, error: 'RESULTS_NOT_DUE' });
+      return;
+    }
+    if (Date.now() >= AUDITION_CLOSES_AT + 24 * 60 * 60 * 1000) {
+      res.status(410).json({ ok: false, error: 'RESULTS_SEND_WINDOW_CLOSED' });
+      return;
+    }
+
+    try {
+      const report = await sendAuditionResultEmails(await listSubmissions());
+      if (!report) {
+        res.status(409).json({ ok: false, error: 'RESULTS_SEND_IN_PROGRESS' });
+        return;
+      }
+
+      console.info('[audition-results-email] Résumé de l’envoi :', report);
+      res.status(report.failed > 0 ? 502 : 200).json({ ok: report.failed === 0, ...report });
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.message === 'RESEND_CONFIGURATION_MISSING' ||
+          error.message === 'AUDITION_RESULTS_FROM_INVALID')
+      ) {
+        res.status(503).json({ ok: false, error: error.message });
+        return;
+      }
+      console.error('[audition-api] Impossible d’envoyer les résultats :', error);
+      res.status(500).json({ ok: false, error: 'RESULTS_SEND_ERROR' });
+    }
+  });
+
   app.get('/audition-submissions/draft', async (req, res) => {
     const id = readDraftCookie(req) ?? randomUUID();
     setDraftCookie(res, id);
@@ -334,6 +380,11 @@ export function createAuditionApi(): Express {
   });
 
   app.post('/audition-submissions', async (req, res) => {
+    if (isAuditionClosed()) {
+      res.status(410).json({ ok: false, error: 'AUDITIONS_CLOSED' });
+      return;
+    }
+
     const input = parseSubmissionInput(req.body);
     if (!input) {
       res.status(400).json({ ok: false, error: 'INVALID_SUBMISSION' });
@@ -404,7 +455,14 @@ export function createAuditionApi(): Express {
   app.get('/audition-submissions', requireAdmin, async (_req, res) => {
     try {
       const submissions = await listSubmissions();
-      res.json({ ok: true, storage: getSubmissionStorage(), submissions });
+      res.json({
+        ok: true,
+        storage: getSubmissionStorage(),
+        submissions: submissions.map((submission) => ({
+          ...submission,
+          score: getAuditionScore(submission),
+        })),
+      });
     } catch (error) {
       console.error('[audition-api] Impossible de lire les candidatures :', error);
       res.status(500).json({ ok: false, error: 'STORAGE_ERROR' });

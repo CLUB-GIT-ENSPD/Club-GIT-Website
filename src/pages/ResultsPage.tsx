@@ -26,7 +26,12 @@ import {
 import { ResultsHeader } from '../components/ResultsHeader';
 import { AuditionAnalytics } from '../components/AuditionAnalytics';
 import { AUDITION_LEVEL_LABELS, AUDITION_TRACK_LABELS } from '../data/auditionData';
-import type { AuditionLevel, AuditionSubmission, AuditionTrack } from '../types/audition';
+import type {
+  AdminAuditionSubmission,
+  AuditionLevel,
+  AuditionSubmission,
+  AuditionTrack,
+} from '../types/audition';
 import type { MaintenanceRequest } from '../types';
 import {
   clearAdminCode,
@@ -57,7 +62,7 @@ const getInitials = (name: string): string =>
 
 export const ResultsPage: React.FC = () => {
   const [mode, setMode] = useState<ViewMode>('gate');
-  const [submissions, setSubmissions] = useState<AuditionSubmission[]>([]);
+  const [submissions, setSubmissions] = useState<AdminAuditionSubmission[]>([]);
   const [adminCode, setAdminCode] = useState('');
   const [codeInput, setCodeInput] = useState('');
   const [gateError, setGateError] = useState<string | null>(null);
@@ -398,6 +403,12 @@ export const ResultsPage: React.FC = () => {
                 />
               </div>
 
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-900">
+                Les scores portent sur les questions objectives du questionnaire de niveau. Les
+                questions d’opinion et de proposition de projet ne sont pas notées. Vérifie le
+                corrigé déduit avant d’envoyer les résultats.
+              </p>
+
               <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-xs">
                 <span className="inline-flex items-center gap-1.5 pl-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -592,6 +603,9 @@ export const ResultsPage: React.FC = () => {
                           <th scope="col" className="px-4 py-3 font-bold">
                             Profil
                           </th>
+                          <th scope="col" className="px-4 py-3 font-bold">
+                            Score
+                          </th>
                           <th scope="col" className="hidden px-4 py-3 font-bold lg:table-cell">
                             Reçu le
                           </th>
@@ -637,6 +651,20 @@ export const ResultsPage: React.FC = () => {
                                     : 'Filière non renseignée'}
                                 </span>
                               </div>
+                            </td>
+                            <td className="px-4 py-3.5">
+                              <span
+                                className="inline-flex rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-mono text-xs font-bold text-emerald-800"
+                                aria-label={
+                                  submission.score
+                                    ? `Score : ${submission.score.score} sur ${submission.score.total}`
+                                    : 'Score indisponible'
+                                }
+                              >
+                                {submission.score
+                                  ? `${submission.score.score}/${submission.score.total}`
+                                  : '—'}
+                              </span>
                             </td>
                             <td className="hidden px-4 py-3.5 text-xs text-slate-600 lg:table-cell">
                               {formatSubmissionDate(submission.submittedAt)}
