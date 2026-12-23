@@ -6,9 +6,6 @@
   "outputDirectory": "dist",
   "functions": {
     "api/**/*.ts": {
-      "maxDuration": 15
-    },
-    "api/audition-submissions/results/send.ts": {
       "maxDuration": 60
     }
   },
